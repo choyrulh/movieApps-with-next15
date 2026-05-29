@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Offline | SlashVerse</title>
+    <style>
+      :root { color-scheme: dark; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        background: radial-gradient(ellipse at center, #0a1a0f 0%, #000 70%);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        text-align: center;
+        padding: 2rem;
+      }
+      .card { max-width: 28rem; }
+      h1 { font-size: 2rem; margin: 0 0 .5rem; }
+      p { color: #cfcfcf; line-height: 1.5; }
+      button {
+        margin-top: 1.5rem;
+        padding: .75rem 1.5rem;
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        color: #fff; border: 0; border-radius: 8px;
+        font-weight: 600; cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>Anda sedang offline</h1>
+      <p>Tidak dapat menjangkau SlashVerse saat ini. Periksa koneksi internet Anda lalu coba lagi.</p>
+      <button onclick="location.reload()">Coba Lagi</button>
+    </div>
+  </body>
+</html>

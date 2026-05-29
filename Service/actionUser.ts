@@ -79,25 +79,33 @@ export const addRecentlyWatched = async (item: any) => {
   // Safe to return if no token, client handles local storage
   if (!token) return null;
 
+  const isTV = item.type === "tv";
+
+  const payload: Record<string, any> = {
+    type: item.type,
+    contentId: item.contentId,
+    title: item.title,
+    poster: item.poster,
+    backdrop_path: item.backdrop_path,
+    durationWatched: item.durationWatched,
+    totalDuration: item.totalDuration,
+    genres: item.genres,
+    progressPercentage: item.progressPercentage,
+  };
+
+  // Hanya kirim season/episode untuk TV
+  if (isTV) {
+    payload.season = item.season;
+    payload.episode = item.episode;
+  }
+
   const response = await fetch(`${BASE_URL}/recently-watched`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({
-      type: item.type,
-      contentId: item.contentId,
-      season: item.season,
-      episode: item.episode,
-      title: item.title,
-      poster: item.poster,
-      backdrop_path: item.backdrop_path,
-      durationWatched: item.durationWatched,
-      totalDuration: item.totalDuration,
-      genres: item.genres,
-      progressPercentage: item.progressPercentage,
-    }),
+    body: JSON.stringify(payload),
   });
 
   if (!response.ok) throw new Error(response.statusText);
@@ -133,35 +141,58 @@ export const clearAllRecentlyWatched = async () => {
   return response.json();
 };
 
-export const fetchVideoProgress = async ({ id, season, episode }: any) => {
+export const fetchVideoProgress = async ({ id, type, season, episode }: any) => {
+  const token = await getAuthToken();
+  if (!token) return null;
+
+  try {
+    const url =
+      type === "movie"
+        ? `${BASE_URL}/recently-watched/movie/${id}`
+        : `${BASE_URL}/recently-watched/tv/${id}/season/${season}/episode/${episode}`;
+
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const data = await response.json();
+    const watched = data.durationWatched ?? data.watched ?? 0;
+    const duration = data.totalDuration ?? data.duration ?? 0;
+    const percentage =
+      data.progressPercentage ?? (duration > 0 ? (watched / duration) * 100 : 0);
+
+    return watched > 0
+      ? {
+          watched,
+          duration,
+          percentage,
+        }
+      : null;
+  } catch (error) {
+    console.error("Gagal mengambil progress:", error);
+    return null;
+  }
+};
+
+export const getMovieProgressUserAPI = async (id: string | number) => {
   const token = await getAuthToken();
   if (!token) return null;
 
   try {
     const response = await fetch(
-      `${BASE_URL}/recently-watched/tv/${id}/season/${season}/episode/${episode}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      },
+      `${BASE_URL}/recently-watched/movie/${id}`,
+      { headers: { Authorization: `Bearer ${token}` } },
     );
-
-    if (!response.ok) {
-      // throw new Error("Gagal mengambil progress");
-      return null;
-    }
-
-    const data = await response.json();
-    return data.progressPercentage > 0
-      ? {
-          watched: data.durationWatched,
-          duration: data.totalDuration,
-          percentage: data.progressPercentage,
-        }
-      : null;
+    if (!response.ok) return null;
+    return response.json();
   } catch (error) {
-    console.error("Gagal mengambil progress:", error);
+    console.error("Error fetching movie progress:", error);
     return null;
   }
 };

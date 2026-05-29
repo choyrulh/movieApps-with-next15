@@ -5,11 +5,16 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getDetailMovie } from "@/Service/fetchMovie";
 import { Monitor, Expand, Shrink, Calendar } from "lucide-react";
-import { addRecentlyWatched, fetchVideoProgress } from "@/Service/actionUser"; // Pastikan import fetchVideoProgress ada
+import { addRecentlyWatched, getVideoProgress } from "@/Service/fetchUser";
 import { useAuth } from "@/context/AuthContext";
 import { Metadata } from "@/app/Metadata";
+import { throttle } from "@/lib/function/throttle";
 import Image from "next/image";
 import Link from "next/link";
+
+const VISUAL_UPDATE_MS = 60_000; // refresh badge progress tiap 60 detik
+const SAVE_INTERVAL_MS = 60_000; // simpan progress tiap 60 detik
+const MIN_DIFF_TO_SAVE = 2; // detik
 
 function Watch() {
   const { isAuthenticated } = useAuth();
@@ -22,23 +27,20 @@ function Watch() {
   const [showServerDropdown, setShowServerDropdown] = useState(false);
   const [isCastExpanded, setIsCastExpanded] = useState(false);
 
-  // State Progress (Realtime saat nonton)
-  const [videoProgress, setVideoProgress] = useState({
+  // Display-only progress (throttled, untuk badge UI)
+  const [displayProgress, setDisplayProgress] = useState({
     watched: 0,
     duration: 0,
     percentage: 0,
   });
 
-  // State khusus untuk Resume (Dari API saat Load)
-  // Dipisahkan agar iframe tidak reload setiap detik saat videoProgress berubah
+  // Resume time untuk URL iframe (set sekali per movie, tidak berubah saat nonton)
   const [resumeTime, setResumeTime] = useState(0);
 
-  // Refs untuk akses state terbaru di dalam listener/cleanup
-  const videoProgressRef = useRef(videoProgress);
-  const [lastSavedProgress, setLastSavedProgress] = useState({
-    watched: 0,
-    duration: 0,
-  });
+  // Real-time progress disimpan di ref agar tidak trigger re-render
+  const videoProgressRef = useRef({ watched: 0, duration: 0, percentage: 0 });
+  const lastSavedRef = useRef({ watched: 0, duration: 0 });
+  const movieRef = useRef<any>(null);
 
   // Query Data Movie
   const { data: movie, isError } = useQuery<any>({
@@ -52,10 +54,9 @@ function Watch() {
     enabled: !!id,
   });
 
-  // Sinkronisasi Ref dengan State
   useEffect(() => {
-    videoProgressRef.current = videoProgress;
-  }, [videoProgress]);
+    movieRef.current = movie;
+  }, [movie]);
 
   // Load Saved Server Preference
   useEffect(() => {
@@ -67,97 +68,77 @@ function Watch() {
   // 0. FETCH INITIAL PROGRESS (RESUME LOGIC)
   // ==========================================
   useEffect(() => {
+    if (!id) return;
+
+    let cancelled = false;
     const loadProgress = async () => {
-      // Reset dulu
-      setVideoProgress({ watched: 0, duration: 0, percentage: 0 });
+      // Reset
+      setDisplayProgress({ watched: 0, duration: 0, percentage: 0 });
       setResumeTime(0);
+      videoProgressRef.current = { watched: 0, duration: 0, percentage: 0 };
+      lastSavedRef.current = { watched: 0, duration: 0 };
 
       try {
-        // Ambil data progress dari API (misal: fetchVideoProgress support type='movie')
-        // Sesuaikan parameter fungsi ini dengan API service Anda
-        const data = await fetchVideoProgress({ id, type: "movie" });
+        const data = await getVideoProgress({ type: "movie", id });
+        if (cancelled || !data || !data.watched || data.watched <= 0) return;
 
-        if (data && data.watched > 0) {
-          // Set resume time untuk URL iframe
-          setResumeTime(Math.floor(data.watched));
+        const initial = {
+          watched: data.watched,
+          duration: data.duration || 0,
+          percentage:
+            data.percentage ||
+            (data.duration ? (data.watched / data.duration) * 100 : 0),
+        };
 
-          // Set visual state (untuk badge resume %, dll)
-          setVideoProgress({
-            watched: data.watched,
-            duration: data.duration || 0,
-            percentage: data.duration
-              ? (data.watched / data.duration) * 100
-              : 0,
-          });
-        }
+        setResumeTime(Math.floor(data.watched));
+        setDisplayProgress(initial);
+        videoProgressRef.current = initial;
+        lastSavedRef.current = {
+          watched: initial.watched,
+          duration: initial.duration,
+        };
       } catch (error) {
         console.error("Error loading progress:", error);
       }
     };
 
-    if (id) {
-      loadProgress();
+    loadProgress();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isAuthenticated]);
+
+  // ==========================================
+  // 1. SAVE PROGRESS FUNCTION
+  // ==========================================
+  const saveProgress = useCallback(async () => {
+    const current = videoProgressRef.current;
+    const movie = movieRef.current;
+    if (!movie) return;
+    if (current.duration === 0 || current.watched === 0) return;
+
+    const historyItem = {
+      type: "movie" as const,
+      contentId: Number(movie.id),
+      title: movie.title,
+      poster: movie.poster_path,
+      backdrop_path: movie.backdrop_path,
+      totalDuration: current.duration,
+      durationWatched: current.watched,
+      progressPercentage: current.percentage,
+      genres: movie.genres?.map((g: any) => g.name) || [],
+    };
+
+    try {
+      await addRecentlyWatched(historyItem);
+      lastSavedRef.current = {
+        watched: current.watched,
+        duration: current.duration,
+      };
+    } catch (error) {
+      console.error("Failed to save progress:", error);
     }
-  }, [id]);
-
-  // ==========================================
-  // 1. SAVE PROGRESS FUNCTION (API)
-  // ==========================================
-  const saveProgress = useCallback(
-    async (currentProgress: typeof videoProgress) => {
-      if (!movie) return;
-
-      // Validasi dasar: Jangan simpan jika belum ditonton atau durasi 0
-      if (currentProgress.duration === 0 || currentProgress.watched === 0)
-        return;
-
-      if (isAuthenticated) {
-        const historyItem = {
-          type: "movie" as const,
-          contentId: Number(movie.id),
-          title: movie.title,
-          poster: movie.poster_path,
-          backdrop_path: movie.backdrop_path,
-          totalDuration: currentProgress.duration,
-          durationWatched: currentProgress.watched,
-          genres: movie.genres?.map((g: any) => g.name) || [],
-        };
-
-        try {
-          await addRecentlyWatched(historyItem);
-        } catch (error) {
-          console.error("Failed to save progress:", error);
-        }
-      } else {
-        // Logic Simpan ke Local Storage untuk Guest
-        try {
-          const localData = localStorage.getItem("watchHistory");
-          const parsedData = localData ? JSON.parse(localData) : {};
-
-          parsedData[movie.id] = {
-            id: Number(movie.id),
-            type: "movie",
-            title: movie.title,
-            poster_path: movie.poster_path,
-            backdrop_path: movie.backdrop_path,
-            progress: {
-              watched: currentProgress.watched,
-              duration: currentProgress.duration,
-              percentage:
-                currentProgress.percentage ||
-                (currentProgress.watched / currentProgress.duration) * 100,
-            },
-            last_update: new Date().toISOString(),
-          };
-
-          localStorage.setItem("watchHistory", JSON.stringify(parsedData));
-        } catch (error) {
-          console.error("Failed to save to localStorage:", error);
-        }
-      }
-    },
-    [movie, isAuthenticated]
-  );
+  }, []);
 
   // ==========================================
   // 2. INTERVAL SAVE (HEARTBEAT)
@@ -166,31 +147,52 @@ function Watch() {
     if (!movie) return;
 
     const interval = setInterval(() => {
-      const diff = Math.abs(videoProgress.watched - lastSavedProgress.watched);
-
-      if (diff > 2) {
-        saveProgress(videoProgress);
-        setLastSavedProgress(videoProgress);
+      const current = videoProgressRef.current;
+      const diff = Math.abs(current.watched - lastSavedRef.current.watched);
+      if (diff > MIN_DIFF_TO_SAVE) {
+        saveProgress();
       }
-    }, 30000);
+    }, SAVE_INTERVAL_MS);
 
     return () => clearInterval(interval);
-  }, [movie, videoProgress, lastSavedProgress, saveProgress]);
+  }, [movie, saveProgress]);
 
   // ==========================================
-  // 3. UNIFIED EVENT LISTENER
+  // 2b. VISUAL UPDATER (THROTTLED)
   // ==========================================
   useEffect(() => {
-    const handleMessage = (event: MessageEvent) => {
-      const updateState = (watched: number, duration: number) => {
-        if (!duration || duration <= 0) return;
-        setVideoProgress({
-          watched,
-          duration,
-          percentage: (watched / duration) * 100,
-        });
-      };
+    const interval = setInterval(() => {
+      const current = videoProgressRef.current;
+      setDisplayProgress((prev) =>
+        prev.watched === current.watched && prev.duration === current.duration
+          ? prev
+          : { ...current }
+      );
+    }, VISUAL_UPDATE_MS);
+    return () => clearInterval(interval);
+  }, []);
 
+  // ==========================================
+  // 3. UNIFIED EVENT LISTENER (THROTTLED)
+  // ==========================================
+  useEffect(() => {
+    // Throttled visual updater (tetap respect VISUAL_UPDATE_MS antara updates dari event)
+    const updateVisualThrottled = throttle((next: typeof videoProgressRef.current) => {
+      setDisplayProgress(next);
+    }, VISUAL_UPDATE_MS);
+
+    const updateState = (watched: number, duration: number) => {
+      if (!duration || duration <= 0) return;
+      const next = {
+        watched,
+        duration,
+        percentage: (watched / duration) * 100,
+      };
+      videoProgressRef.current = next;
+      updateVisualThrottled(next);
+    };
+
+    const handleMessage = (event: MessageEvent) => {
       if (
         selectedServer === "Media 1" &&
         event.origin === "https://vidlink.pro"
@@ -233,48 +235,80 @@ function Watch() {
             updateState(watched, duration);
           }
         } catch (e) {
-          // Ignore parsing error
+          // ignore
         }
       }
     };
 
     window.addEventListener("message", handleMessage);
 
+    // Save when user navigates away or closes the tab
+    const handleBeforeUnload = () => {
+      const current = videoProgressRef.current;
+      if (current.watched > 0) {
+        // fire and forget; sendBeacon could be used but addRecentlyWatched
+        // already handles localStorage synchronously for guests
+        saveProgress();
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
     return () => {
       window.removeEventListener("message", handleMessage);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      updateVisualThrottled.cancel();
       if (videoProgressRef.current.watched > 0) {
-        saveProgress(videoProgressRef.current);
+        saveProgress();
       }
     };
   }, [id, selectedServer, saveProgress]);
 
   // ==========================================
-  // HELPER: Get URL (UPDATED)
+  // KEYBOARD SHORTCUTS
+  // ==========================================
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      // Abaikan jika user mengetik di input/textarea
+      const target = e.target as HTMLElement;
+      if (
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      switch (e.key.toLowerCase()) {
+        case "f":
+          e.preventDefault();
+          setIsFullScreen((v) => !v);
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, []);
+
+  // ==========================================
+  // HELPER: Get URL
   // ==========================================
   const getVideoUrl = () => {
-    // Gunakan resumeTime (yang diambil sekali dari API) agar URL tidak berubah saat nonton
     const progressPlay = resumeTime;
 
     switch (selectedServer) {
-      case "Media 1": // VidLink
+      case "Media 1":
         return `https://vidlink.pro/movie/${id}?startAt=${progressPlay}`;
-      
-      case "Media 2": // VidSrc v2
+      case "Media 2":
         return `https://vidsrc.cc/v2/embed/movie/${id}?autoPlay=false&startAt=${progressPlay}`;
-      
-      case "Media 3": // VidSrc v3
+      case "Media 3":
         return `https://vidsrc.cc/v3/embed/movie/${id}?autoPlay=false&startAt=${progressPlay}`;
-      
-      case "Media 4": // Videasy
+      case "Media 4":
         return `https://player.videasy.net/movie/${id}?progress=${progressPlay}`;
-      
       case "Media 5":
         return `https://vidsrc.to/embed/movie/${id}`;
-      
       case "Media 6":
-        // Videasy mirror (asumsi sama dengan media 4)
         return `https://player.videasy.net/movie/${id}?progress=${progressPlay}`;
-      
       default:
         return `https://vidlink.pro/movie/${id}?startAt=${progressPlay}`;
     }
@@ -340,10 +374,10 @@ function Watch() {
                         {movie.runtime % 60}m
                       </div>
                     )}
-                    {/* Progress Indicator Realtime */}
-                    {videoProgress.percentage > 0 && (
+                    {/* Progress Indicator (throttled) */}
+                    {displayProgress.percentage > 0 && (
                       <div className="badge badge-ghost text-green-400 font-bold">
-                        Resume: {Math.round(videoProgress.percentage)}%
+                        Resume: {Math.round(displayProgress.percentage)}%
                       </div>
                     )}
                   </div>

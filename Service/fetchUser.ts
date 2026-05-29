@@ -6,8 +6,12 @@ import {
   getStatsUserAPI,
   getEpisodeAndSeasonUserAPI,
   getShowProgressUserAPI,
+  getMovieProgressUserAPI,
+  fetchVideoProgress as fetchVideoProgressAPI,
   addRecentlyWatched as addRecentlyWatchedAPI,
 } from "./actionUser";
+
+const MAX_LOCAL_HISTORY_ENTRIES = 50;
 
 export const getCookie = (name: string) => {
   if (typeof document === "undefined") return null;
@@ -34,7 +38,6 @@ export const getToken: any = () => {
 };
 
 export const fetchUserProfile = async () => {
-  // Call Server Action
   return await fetchUserProfileAPI();
 };
 
@@ -72,10 +75,11 @@ export const getShowProgressUser = async (id: string) => {
 
   // Jika tidak ada token (atau API fail/null), ambil dari localStorage
   try {
+    if (typeof window === "undefined") return null;
     const history = JSON.parse(localStorage.getItem("watchHistory") || "{}");
     const showData = history[id];
 
-    if (!showData) return null;
+    if (!showData || !showData.seasons) return null;
 
     // Transformasi data localStorage ke format API
     const transformedData = {
@@ -90,6 +94,8 @@ export const getShowProgressUser = async (id: string) => {
               durationWatched: episodeData.progress.watched,
               totalDuration: episodeData.progress.duration,
               progressPercentage: episodeData.progress.percentage,
+              watched: episodeData.progress.watched,
+              duration: episodeData.progress.duration,
               isCompleted: episodeData.progress.percentage >= 90,
               watchedDate: episodeData.last_updated,
             }),
@@ -109,6 +115,90 @@ export const getShowProgressUser = async (id: string) => {
   }
 };
 
+/**
+ * Unified dispatcher for fetching watch progress.
+ * - Authenticated: hits backend.
+ * - Guest: reads localStorage (movie flat, tv nested).
+ */
+export const getVideoProgress = async ({
+  type,
+  id,
+  season,
+  episode,
+}: {
+  type: "movie" | "tv";
+  id: string | number;
+  season?: string | number;
+  episode?: string | number;
+}) => {
+  const token = getCookie("user");
+
+  if (token) {
+    return await fetchVideoProgressAPI({ type, id, season, episode });
+  }
+
+  try {
+    if (typeof window === "undefined") return null;
+    const history = JSON.parse(localStorage.getItem("watchHistory") || "{}");
+    const item = history[id];
+    if (!item) return null;
+
+    if (type === "movie") {
+      const progress = item.progress;
+      if (!progress || !progress.watched) return null;
+      return {
+        watched: progress.watched,
+        duration: progress.duration || 0,
+        percentage:
+          progress.percentage ||
+          (progress.duration ? (progress.watched / progress.duration) * 100 : 0),
+      };
+    }
+
+    // TV
+    const ep = item.seasons?.[String(season)]?.episodes?.[String(episode)];
+    if (!ep?.progress?.watched) return null;
+    return {
+      watched: ep.progress.watched,
+      duration: ep.progress.duration || 0,
+      percentage:
+        ep.progress.percentage ||
+        (ep.progress.duration
+          ? (ep.progress.watched / ep.progress.duration) * 100
+          : 0),
+    };
+  } catch (error) {
+    console.error("Error reading local progress:", error);
+    return null;
+  }
+};
+
+/**
+ * Trim localStorage watchHistory to most recent N entries to avoid quota issues.
+ */
+const pruneWatchHistory = (history: Record<string, any>) => {
+  const keys = Object.keys(history);
+  if (keys.length <= MAX_LOCAL_HISTORY_ENTRIES) return history;
+
+  const getTimestamp = (item: any): number => {
+    if (item?.last_update) return new Date(item.last_update).getTime();
+    if (item?.last_updated) return new Date(item.last_updated).getTime();
+    if (item?.update_at) return new Date(item.update_at).getTime();
+    return 0;
+  };
+
+  const sorted = keys
+    .map((k) => ({ key: k, ts: getTimestamp(history[k]) }))
+    .sort((a, b) => b.ts - a.ts)
+    .slice(0, MAX_LOCAL_HISTORY_ENTRIES);
+
+  const pruned: Record<string, any> = {};
+  for (const { key } of sorted) {
+    pruned[key] = history[key];
+  }
+  return pruned;
+};
+
 // Fungsi untuk menyimpan progress (handle both API dan localStorage)
 export const addRecentlyWatched = async (historyItem: any) => {
   const token = getCookie("user");
@@ -120,44 +210,76 @@ export const addRecentlyWatched = async (historyItem: any) => {
       return;
     }
 
-    // Simpan ke localStorage baik ada token maupun tidak
+    if (typeof window === "undefined") return;
+
     const history = JSON.parse(localStorage.getItem("watchHistory") || "{}");
     const showId = historyItem.contentId;
+    const isTV = historyItem.type === "tv";
+    const now = new Date().toISOString();
 
-    const updatedHistory = {
-      ...history,
-      [showId]: {
-        ...history[showId],
+    const computedPercentage =
+      historyItem.progressPercentage ||
+      (historyItem.totalDuration
+        ? (historyItem.durationWatched / historyItem.totalDuration) * 100
+        : 0);
+
+    let updatedEntry: any;
+
+    if (isTV) {
+      const existing = history[showId] || {};
+      updatedEntry = {
+        ...existing,
         contentId: showId,
+        id: showId,
         title: historyItem.title,
         type: "tv",
         backdrop_path: historyItem.backdrop_path,
-        poster_path: historyItem.poster_path,
+        poster_path: historyItem.poster,
         seasons: {
-          ...(history[showId]?.seasons || {}),
+          ...(existing.seasons || {}),
           [historyItem.season]: {
             episodes: {
-              ...(history[showId]?.seasons?.[historyItem.season]?.episodes ||
-                {}),
+              ...(existing.seasons?.[historyItem.season]?.episodes || {}),
               [historyItem.episode]: {
                 progress: {
                   watched: historyItem.durationWatched,
                   duration: historyItem.totalDuration,
-                  percentage: historyItem.progressPercentage,
+                  percentage: computedPercentage,
                 },
-                last_updated: new Date().toISOString(),
+                last_updated: now,
                 episode_title: historyItem.title,
               },
             },
           },
         },
-        last_updated: new Date().toISOString(),
-      },
-    };
+        last_updated: now,
+        last_update: now,
+      };
+    } else {
+      // Movie: flat structure
+      updatedEntry = {
+        id: showId,
+        contentId: showId,
+        type: "movie",
+        title: historyItem.title,
+        poster_path: historyItem.poster,
+        backdrop_path: historyItem.backdrop_path,
+        genres: historyItem.genres,
+        progress: {
+          watched: historyItem.durationWatched,
+          duration: historyItem.totalDuration,
+          percentage: computedPercentage,
+        },
+        last_update: now,
+        last_updated: now,
+      };
+    }
 
-    localStorage.setItem("watchHistory", JSON.stringify(updatedHistory));
+    const merged = { ...history, [showId]: updatedEntry };
+    const pruned = pruneWatchHistory(merged);
+
+    localStorage.setItem("watchHistory", JSON.stringify(pruned));
   } catch (error) {
     console.error("Error saving progress:", error);
-    throw error;
   }
 };

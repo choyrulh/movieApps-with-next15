@@ -10,11 +10,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
-
-/* ---------------------------------- */
-/* Helpers */
-/* ---------------------------------- */
+import LazyMount from "@/components/common/LazyMount";
+import MovieRowSkeleton from "@/components/MovieRowSkeleton";
 
 const GENRE_MAP: Record<string, string> = {
   Action: "28",
@@ -40,17 +37,12 @@ const GENRE_MAP: Record<string, string> = {
 
 const Banner = dynamic(() => import("@/components/Banner"), { ssr: true });
 const MovieRow = dynamic(() => import("@/components/MovieRow"), {
-  loading: () => (
-    <div className="h-64 animate-pulse bg-zinc-900/50 rounded-xl my-8"></div>
-  ),
+  loading: () => <MovieRowSkeleton />,
 });
 const HistoryTontonan = dynamic(() => import("@/Fragments/HistoryWatch"), {
-  ssr: false, // History only exists on client side (localStorage)
+  ssr: false,
+  loading: () => <MovieRowSkeleton count={4} />,
 });
-
-/* ---------------------------------- */
-/* Genre Section */
-/* ---------------------------------- */
 
 const GenreSection = ({ genreName }: { genreName: string }) => {
   const genreId = GENRE_MAP[genreName] || GENRE_MAP[genreName.split(" ")[0]];
@@ -62,7 +54,8 @@ const GenreSection = ({ genreName }: { genreName: string }) => {
     staleTime: 30 * 60 * 1000,
   });
 
-  if (isLoading || !data?.results?.length) return null;
+  if (isLoading) return <MovieRowSkeleton />;
+  if (!data?.results?.length) return null;
 
   return (
     <MovieRow
@@ -73,10 +66,6 @@ const GenreSection = ({ genreName }: { genreName: string }) => {
   );
 };
 
-/* ---------------------------------- */
-/* HomeClient */
-/* ---------------------------------- */
-
 interface HomeClientProps {
   initialPopularMovies: any;
 }
@@ -85,35 +74,29 @@ export default function HomeClient({ initialPopularMovies }: HomeClientProps) {
   const { user: userProfile, isLoadingUser } = useAuth();
   const [userRegion, setUserRegion] = useState("ID");
 
-  /* ---------- Fetch Data ---------- */
-
-  const { data: popularMovies, isLoading: isPopLoading } = useQuery({
+  const { data: popularMovies } = useQuery({
     queryKey: ["movie", "popular"],
     queryFn: () => getPopularMovie(1, {}),
-    initialData: initialPopularMovies, // Use data fetched from Server Component
-    staleTime: 30 * 60 * 1000, // Increased from 5min to 30min
-    gcTime: 60 * 60 * 1000, // Cache for 1 hour
+    initialData: initialPopularMovies,
+    staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
   });
 
   const { data: regionalMovies, isLoading: isRegLoading } = useQuery({
     queryKey: ["movie", "regional", userRegion],
     queryFn: () => getLatestMoviesByRegion(userRegion),
-    staleTime: 30 * 60 * 1000, // Increased from 10min to 30min
-    gcTime: 60 * 60 * 1000, // Cache for 1 hour
-    enabled: !!userRegion, // Only fetch when region is available
+    staleTime: 30 * 60 * 1000,
+    gcTime: 60 * 60 * 1000,
+    enabled: !!userRegion,
   });
 
-  /* ---------- Effects ---------- */
-
   useEffect(() => {
-    // Check if region is already cached
     const cachedRegion = localStorage.getItem("userRegion");
     if (cachedRegion) {
       setUserRegion(cachedRegion);
       return;
     }
 
-    // Fetch region only if not cached
     fetch("https://ipapi.co/json/")
       .then((res) => res.json())
       .then((data) => {
@@ -122,25 +105,16 @@ export default function HomeClient({ initialPopularMovies }: HomeClientProps) {
           localStorage.setItem("userRegion", data.country_code);
         }
       })
-      .catch(() => {
-        // Fallback to default region
-        setUserRegion("ID");
-      });
+      .catch(() => setUserRegion("ID"));
   }, []);
 
   useEffect(() => {
     logAccessAPI().catch(() => {});
   }, []);
 
-  /* ---------- Derived State ---------- */
-
   const userGenres = useMemo(() => {
     return userProfile?.data?.preferences?.favoriteGenres?.slice(0, 3) || [];
   }, [userProfile]);
-
-  const isMainLoading = isRegLoading; // Popular movies are initially loaded
-
-  /* ---------- Render Helpers ---------- */
 
   const mainMovieSection = useMemo(() => {
     if (regionalMovies?.results?.length > 0) {
@@ -152,7 +126,6 @@ export default function HomeClient({ initialPopularMovies }: HomeClientProps) {
         />
       );
     }
-
     return (
       <MovieRow
         id="popular"
@@ -161,8 +134,6 @@ export default function HomeClient({ initialPopularMovies }: HomeClientProps) {
       />
     );
   }, [regionalMovies, popularMovies, userRegion]);
-
-  /* ---------- UI ---------- */
 
   return (
     <main className="relative min-h-screen pb-20 overflow-x-hidden">
@@ -174,30 +145,28 @@ export default function HomeClient({ initialPopularMovies }: HomeClientProps) {
         </div>
 
         {/* Regional / Popular */}
-        {isMainLoading ? (
-          <div className="flex justify-center items-center h-40">
-            <Loader2 className="animate-spin text-green-500" />
-          </div>
-        ) : (
-          mainMovieSection
-        )}
+        {isRegLoading ? <MovieRowSkeleton /> : mainMovieSection}
 
-        {/* User Preference */}
+        {/* User Preference — lazy mount karena below the fold */}
         {!isLoadingUser && userGenres.length > 0 && (
-          <div className="flex flex-col gap-2">
-            {userGenres.map((genre: any) => (
-              <GenreSection key={genre} genreName={genre} />
-            ))}
-          </div>
+          <LazyMount placeholderClassName="h-72 my-8">
+            <div className="flex flex-col gap-2">
+              {userGenres.map((genre: any) => (
+                <GenreSection key={genre} genreName={genre} />
+              ))}
+            </div>
+          </LazyMount>
         )}
 
         {/* Fallback */}
         {!isLoadingUser && userGenres.length === 0 && popularMovies && (
-          <MovieRow
-            id="top-rated"
-            title="Rekomendasi Top Rated"
-            movies={[...popularMovies].reverse()}
-          />
+          <LazyMount placeholderClassName="h-72 my-8">
+            <MovieRow
+              id="top-rated"
+              title="Rekomendasi Top Rated"
+              movies={[...popularMovies].reverse()}
+            />
+          </LazyMount>
         )}
       </div>
     </main>

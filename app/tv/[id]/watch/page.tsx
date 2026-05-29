@@ -3,7 +3,7 @@
 import { useCallback, useMemo } from "react";
 import { getDetailShow, getSeasonDetails } from "@/Service/fetchMovie";
 import { useQuery } from "@tanstack/react-query";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import {
@@ -20,28 +20,48 @@ import {
   ChevronUp,
 } from "lucide-react";
 import {
-  fetchVideoProgress,
-} from "@/Service/actionUser";
-import { getShowProgressUser, addRecentlyWatched } from "@/Service/fetchUser";
+  getShowProgressUser,
+  addRecentlyWatched,
+  getVideoProgress,
+} from "@/Service/fetchUser";
 import { Metadata } from "@/app/Metadata";
+import { throttle } from "@/lib/function/throttle";
 import Image from "next/image";
-import useIsMobile from "@/hook/useIsMobile";
 
-function page() {
+const VISUAL_UPDATE_MS = 60_000;
+const SAVE_INTERVAL_MS = 60_000;
+const MIN_DIFF_TO_SAVE = 2;
+
+function Page() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const id = pathname.split("/")[2];
+
+  // URL params take priority over progress-based default
+  const initialSeason = searchParams.get("season") || "1";
+  const initialEpisode = searchParams.get("episode") || "1";
+
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [showServerDropdown, setShowServerDropdown] = useState(false);
-  const [season, setSeason] = useState("1");
-  const [episode, setEpisode] = useState("1");
+  const [season, setSeason] = useState(initialSeason);
+  const [episode, setEpisode] = useState(initialEpisode);
   const [selectedServer, setSelectedServer] = useState("Media 1");
 
-  // State progress video
-  const [videoProgress, setVideoProgress] = useState({
+  // Track whether the URL provided explicit season/episode, so we don't
+  // override it with last-watched progress lookup.
+  const urlOverrideRef = useRef<boolean>(
+    !!(searchParams.get("season") || searchParams.get("episode"))
+  );
+
+  // Display-only (throttled)
+  const [displayProgress, setDisplayProgress] = useState({
     watched: 0,
     duration: 0,
     percentage: 0,
   });
+
+  // Resume time used in iframe URL — set sekali per perubahan episode
+  const [resumeTime, setResumeTime] = useState(0);
 
   const [showSeasonDropdown, setShowSeasonDropdown] = useState(false);
   const [isCastExpanded, setIsCastExpanded] = useState(false);
@@ -49,16 +69,21 @@ function page() {
     "episodes"
   );
 
-  const videoProgressRef = useRef(videoProgress);
+  const videoProgressRef = useRef({ watched: 0, duration: 0, percentage: 0 });
+  const lastSavedRef = useRef({ watched: 0, duration: 0 });
+  const showRef = useRef<any>(null);
+  const seasonRef = useRef(season);
+  const episodeRef = useRef(episode);
   const videoPlayerRef = useRef<HTMLDivElement>(null);
-  
-  // Ref baru untuk elemen episode aktif di sidebar
   const activeEpisodeRef = useRef<HTMLDivElement>(null);
 
-  const [lastSavedProgress, setLastSavedProgress] = useState({
-    watched: 0,
-    duration: 0,
-  });
+  useEffect(() => {
+    seasonRef.current = season;
+  }, [season]);
+
+  useEffect(() => {
+    episodeRef.current = episode;
+  }, [episode]);
 
   // Query Data Show
   const { data: show, isError } = useQuery<any>({
@@ -70,6 +95,10 @@ function page() {
     staleTime: 5 * 60 * 1000,
     retry: 2,
   });
+
+  useEffect(() => {
+    showRef.current = show;
+  }, [show]);
 
   // Query General Progress (untuk list episode)
   const { data: progress } = useQuery<any>({
@@ -85,43 +114,45 @@ function page() {
     enabled: !!show?.id,
   });
 
-  // Ref update untuk akses di dalam event listener/cleanup
+  // Load saved server preference (once)
   useEffect(() => {
-    videoProgressRef.current = videoProgress;
-  }, [videoProgress]);
+    const savedServer = localStorage.getItem("selectedVideoServer");
+    if (savedServer) setSelectedServer(savedServer);
+  }, []);
 
   // ==========================================
   // 1. SAVE PROGRESS FUNCTION
   // ==========================================
-  const saveProgress = useCallback(
-    async (currentProgress: typeof videoProgress) => {
-      if (!show) return;
+  const saveProgress = useCallback(async () => {
+    const current = videoProgressRef.current;
+    const show = showRef.current;
+    if (!show) return;
+    if (current.duration === 0 || current.watched === 0) return;
 
-      // Validasi minimal: jangan simpan jika durasi 0 atau belum ditonton sama sekali
-      if (currentProgress.duration === 0 || currentProgress.watched === 0)
-        return;
+    const historyItem = {
+      type: "tv" as const,
+      contentId: Number(show.id),
+      season: parseInt(seasonRef.current),
+      episode: parseInt(episodeRef.current),
+      title: show.name,
+      poster: show.poster_path,
+      backdrop_path: show.backdrop_path,
+      totalDuration: current.duration,
+      durationWatched: current.watched,
+      progressPercentage: current.percentage,
+      genres: show.genres?.map((g: any) => g.name) || [],
+    };
 
-      const historyItem = {
-        type: "tv" as const,
-        contentId: Number(show.id),
-        season: parseInt(season),
-        episode: parseInt(episode),
-        title: show.name,
-        poster: show.poster_path,
-        backdrop_path: show.backdrop_path,
-        totalDuration: currentProgress.duration,
-        durationWatched: currentProgress.watched,
-        genres: show.genres?.map((g: any) => g.name) || [],
+    try {
+      await addRecentlyWatched(historyItem);
+      lastSavedRef.current = {
+        watched: current.watched,
+        duration: current.duration,
       };
-
-      try {
-        await addRecentlyWatched(historyItem);
-      } catch (error) {
-        console.error("Failed to save progress:", error);
-      }
-    },
-    [show, season, episode]
-  );
+    } catch (error) {
+      console.error("Failed to save progress:", error);
+    }
+  }, []);
 
   // ==========================================
   // 2. INTERVAL SAVE (HEARTBEAT)
@@ -130,66 +161,100 @@ function page() {
     if (!show) return;
 
     const interval = setInterval(() => {
-      const diff = Math.abs(videoProgress.watched - lastSavedProgress.watched);
-
-      if (diff > 2) {
-        saveProgress(videoProgress);
-        setLastSavedProgress(videoProgress);
+      const current = videoProgressRef.current;
+      const diff = Math.abs(current.watched - lastSavedRef.current.watched);
+      if (diff > MIN_DIFF_TO_SAVE) {
+        saveProgress();
       }
-    }, 30000); 
+    }, SAVE_INTERVAL_MS);
 
     return () => clearInterval(interval);
-  }, [show, videoProgress, lastSavedProgress, saveProgress]);
+  }, [show, saveProgress]);
+
+  // ==========================================
+  // 2b. VISUAL UPDATER PERIODIK
+  // ==========================================
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const current = videoProgressRef.current;
+      setDisplayProgress((prev) =>
+        prev.watched === current.watched && prev.duration === current.duration
+          ? prev
+          : { ...current }
+      );
+    }, VISUAL_UPDATE_MS);
+    return () => clearInterval(interval);
+  }, []);
 
   // ==========================================
   // 3. FETCH SPECIFIC EPISODE PROGRESS (RESUME)
   // ==========================================
   useEffect(() => {
+    if (!id || !season || !episode) return;
+    let cancelled = false;
+
     const getProgress = async () => {
-      setVideoProgress({ watched: 0, duration: 0, percentage: 0 });
+      // Reset
+      setDisplayProgress({ watched: 0, duration: 0, percentage: 0 });
+      setResumeTime(0);
+      videoProgressRef.current = { watched: 0, duration: 0, percentage: 0 };
+      lastSavedRef.current = { watched: 0, duration: 0 };
 
       try {
-        const data = await fetchVideoProgress({ id, season, episode });
+        const data = await getVideoProgress({
+          type: "tv",
+          id,
+          season,
+          episode,
+        });
+        if (cancelled || !data || !data.watched) return;
 
-        if (data) {
-          const watchedVal = data.watched || 0;
-          const durationVal = data.duration || 0;
+        const initial = {
+          watched: data.watched,
+          duration: data.duration || 0,
+          percentage:
+            data.percentage ||
+            (data.duration ? (data.watched / data.duration) * 100 : 0),
+        };
 
-          if (durationVal > 0) {
-            setVideoProgress({
-              watched: watchedVal,
-              duration: durationVal,
-              percentage: (watchedVal / durationVal) * 100,
-            });
-          }
-        }
+        setResumeTime(Math.floor(data.watched));
+        setDisplayProgress(initial);
+        videoProgressRef.current = initial;
+        lastSavedRef.current = {
+          watched: initial.watched,
+          duration: initial.duration,
+        };
       } catch (error) {
         console.error("Error fetching episode progress", error);
       }
     };
 
-    if (id && season && episode) {
-      getProgress();
-    }
+    getProgress();
+    return () => {
+      cancelled = true;
+    };
   }, [id, season, episode]);
 
   // ==========================================
-  // 4. UNIFIED EVENT LISTENER
+  // 4. UNIFIED EVENT LISTENER (THROTTLED)
   // ==========================================
   useEffect(() => {
-    const savedServer = localStorage.getItem("selectedVideoServer");
-    if (savedServer) setSelectedServer(savedServer);
+    const updateVisualThrottled = throttle((next: typeof videoProgressRef.current) => {
+      setDisplayProgress(next);
+    }, VISUAL_UPDATE_MS);
+
+    const updateState = (watched: number, duration: number) => {
+      if (!duration || duration <= 0) return;
+      const next = {
+        watched,
+        duration,
+        percentage: (watched / duration) * 100,
+      };
+      videoProgressRef.current = next;
+      updateVisualThrottled(next);
+    };
 
     const handleMessage = (event: MessageEvent) => {
-      const updateState = (watched: number, duration: number) => {
-        if (!duration) return;
-        setVideoProgress({
-          watched,
-          duration,
-          percentage: (watched / duration) * 100,
-        });
-      };
-
       if (
         selectedServer === "Media 1" &&
         event.origin === "https://vidlink.pro"
@@ -197,7 +262,6 @@ function page() {
         if (event.data?.type === "MEDIA_DATA") {
           const mediaData = event.data.data;
           const key = `s${season}e${episode}`;
-
           if (mediaData && mediaData[id]?.show_progress?.[key]?.progress) {
             const { watched, duration } =
               mediaData[id].show_progress[key].progress;
@@ -221,7 +285,7 @@ function page() {
       }
 
       if (
-        selectedServer === "Media 4" &&
+        (selectedServer === "Media 4" || selectedServer === "Media 6") &&
         event.origin.includes("videasy.net")
       ) {
         try {
@@ -246,18 +310,28 @@ function page() {
 
     window.addEventListener("message", handleMessage);
 
+    const handleBeforeUnload = () => {
+      if (videoProgressRef.current.watched > 0) {
+        saveProgress();
+      }
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
     return () => {
       window.removeEventListener("message", handleMessage);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      updateVisualThrottled.cancel();
       if (videoProgressRef.current.watched > 0) {
-        saveProgress(videoProgressRef.current);
+        saveProgress();
       }
     };
   }, [id, season, episode, selectedServer, saveProgress]);
 
   // ==========================================
-  // INITIALIZE LAST WATCHED
+  // INITIALIZE LAST WATCHED (only when URL has no override)
   // ==========================================
   useEffect(() => {
+    if (urlOverrideRef.current) return;
     if (progress?.episodes?.length > 0) {
       const lastWatched = progress.episodes.reduce(
         (latest: any, current: any) =>
@@ -274,54 +348,80 @@ function page() {
   }, [progress]);
 
   // ==========================================
-  // IMPROVED: SCROLL TO ACTIVE EPISODE
+  // KEYBOARD SHORTCUTS
+  // ==========================================
+  // Use a ref so the listener can call the latest navigation handler
+  // without re-binding on each render (and avoiding TDZ issues).
+  const navHandlerRef = useRef<((type: "prev" | "next") => void) | null>(null);
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      if (
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      switch (e.key) {
+        case "f":
+        case "F":
+          e.preventDefault();
+          setIsFullScreen((v) => !v);
+          break;
+        case "ArrowLeft":
+          if (e.shiftKey || e.altKey) {
+            e.preventDefault();
+            navHandlerRef.current?.("prev");
+          }
+          break;
+        case "ArrowRight":
+          if (e.shiftKey || e.altKey) {
+            e.preventDefault();
+            navHandlerRef.current?.("next");
+          }
+          break;
+      }
+    };
+
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, []);
+
+  // ==========================================
+  // SCROLL TO ACTIVE EPISODE
   // ==========================================
   useEffect(() => {
-    // Jalankan logika scroll ketika data episode tersedia, tab 'episodes' aktif, dan ref ada
     if (showContent === "episodes" && activeEpisodeRef.current) {
       activeEpisodeRef.current.scrollIntoView({
         behavior: "smooth",
-        block: "center", // Posisikan di tengah container
+        block: "center",
       });
     }
-  }, [season, episode, showContent, seasonData]); // Trigger saat season/episode berubah atau data load
+  }, [season, episode, showContent, seasonData]);
 
   // ==========================================
   // HELPER & RENDER
   // ==========================================
 
   const getVideoUrl = () => {
-    // Cari progress (detik) dari data user yang sudah di-fetch
-    const currentEpisodeProgress = progress?.episodes?.find(
-      (ep: any) => ep.season === parseInt(season) && ep.episode === parseInt(episode)
-    );
-    console.log(currentEpisodeProgress)
-    
-    // Ambil detik terakhir ditonton (default 0)
-    // Asumsi: field 'watched' atau 'durationWatched' ada di objek episode
-    // Jika API mengembalikan 'progressPercentage' saja, logic ini perlu disesuaikan.
-    // Namun biasanya ada 'watched' (seconds).
-    const progressPlay = currentEpisodeProgress?.watched || currentEpisodeProgress?.durationWatched || 0;
-    const playTime = Math.floor(progressPlay); // Pastikan integer
-    console.log(progressPlay)
+    const playTime = Math.floor(resumeTime || 0);
 
     switch (selectedServer) {
       case "Media 1":
-        // VidLink: Tambah ?startAt=
         return `https://vidlink.pro/tv/${id}/${season}/${episode}?startAt=${playTime}`;
-      
       case "Media 2":
-        // VidSrc v2: Tambah &startAt= (karena sudah ada parameter lain biasanya, atau pakai ?)
         return `https://vidsrc.cc/v2/embed/tv/${id}/${season}/${episode}?autoPlay=false&startAt=${playTime}`;
-      
       case "Media 3":
-        // VidSrc v3: Tambah &startAt=
         return `https://vidsrc.cc/v3/embed/tv/${id}/${season}/${episode}?autoPlay=false&startAt=${playTime}`;
-      
       case "Media 4":
-        // Videasy: Tambah ?progress=
         return `https://player.videasy.net/tv/${id}/${season}/${episode}?progress=${playTime}`;
-      
+      case "Media 5":
+        return `https://vidsrc.to/embed/tv/${id}/${season}/${episode}`;
+      case "Media 6":
+        return `https://player.videasy.net/tv/${id}/${season}/${episode}?progress=${playTime}`;
       default:
         return `https://vidlink.pro/tv/${id}/${season}/${episode}?startAt=${playTime}`;
     }
@@ -355,6 +455,8 @@ function page() {
 
   const handleEpisodeNavigation = useCallback(
     (type: "prev" | "next") => {
+      // Setelah user navigate manual, lupakan URL override agar sinkron lagi
+      urlOverrideRef.current = true;
       if (type === "prev" && hasPreviousEpisode) {
         setEpisode(episodes[currentEpisodeIndex - 1].episode_number.toString());
       }
@@ -365,9 +467,12 @@ function page() {
     [hasPreviousEpisode, hasNextEpisode, currentEpisodeIndex, episodes]
   );
 
+  // Keep keyboard shortcut ref in sync with the latest navigation handler
+  navHandlerRef.current = handleEpisodeNavigation;
+
   const handleEpisodeChange = useCallback((episodeNumber: string) => {
+    urlOverrideRef.current = true;
     setEpisode(episodeNumber);
-    // Scroll player into view (mobile UX optimization)
     setTimeout(() => {
       videoPlayerRef.current?.scrollIntoView({
         behavior: "smooth",
@@ -410,13 +515,11 @@ function page() {
                         {genre.name}
                       </div>
                     ))}
-                    <div className="badge badge-ghost">
-                      {videoProgress.percentage > 0 && (
-                        <span className="text-green-400 font-bold ml-2">
-                          Resume: {Math.round(videoProgress.percentage)}%
-                        </span>
-                      )}
-                    </div>
+                    {displayProgress.percentage > 0 && (
+                      <div className="badge badge-ghost text-green-400 font-bold">
+                        Resume: {Math.round(displayProgress.percentage)}%
+                      </div>
+                    )}
                   </div>
                   <p className="text-gray-300 leading-relaxed">
                     {currentEpisodeData?.overview || show?.overview}
@@ -476,7 +579,7 @@ function page() {
 
                     {showServerDropdown && (
                       <div className="absolute right-0 mt-2 w-48 max-h-60 overflow-y-auto bg-[#151515]/95 backdrop-blur-xl rounded-xl shadow-lg border border-gray-700 z-50">
-                        {[1, 2, 3, 4].map((num) => (
+                        {[1, 2, 3, 4, 5, 6].map((num) => (
                           <button
                             key={num}
                             onClick={() => {
@@ -488,6 +591,11 @@ function page() {
                               setShowServerDropdown(false);
                             }}
                             className="w-full px-4 py-3 text-sm flex items-center gap-3 hover:bg-[#151515]/50 transition-colors first:rounded-t-xl last:rounded-b-xl"
+                            title={
+                              num === 5
+                                ? "vidsrc.to (tidak support resume)"
+                                : undefined
+                            }
                           >
                             <div
                               className={`w-2 h-2 rounded-full ${
@@ -582,6 +690,7 @@ function page() {
                       <select
                         value={season}
                         onChange={(e) => {
+                          urlOverrideRef.current = true;
                           setSeason(e.target.value);
                           setEpisode("1");
                         }}
@@ -621,7 +730,6 @@ function page() {
                         return (
                           <div
                             key={ep.id}
-                            // Tambahkan Ref di sini jika ini episode aktif
                             ref={isCurrentEpisode ? activeEpisodeRef : null}
                             onClick={() =>
                               handleEpisodeChange(ep.episode_number.toString())
@@ -659,7 +767,7 @@ function page() {
                                   {hasProgress && (
                                     <div className="w-16 h-1.5 bg-[#151515] rounded-full ml-2 mt-1">
                                       <div
-                                        className="h-full bg-green-500 rounded-full"
+                                        className="h-full bg-green-500 rounded-full transition-[width] duration-300"
                                         style={{ width: `${epProgress}%` }}
                                       />
                                     </div>
@@ -671,9 +779,11 @@ function page() {
                                   <div className="flex items-center gap-1">
                                     <Calendar className="w-3 h-3" />
                                     <span>
-                                      {new Date(
-                                        ep.air_date
-                                      ).toLocaleDateString()}
+                                      {ep.air_date
+                                        ? new Date(
+                                            ep.air_date
+                                          ).toLocaleDateString()
+                                        : "N/A"}
                                     </span>
                                   </div>
                                   <div className="flex items-center gap-1">
@@ -749,9 +859,8 @@ function page() {
                                 fill
                                 className="object-cover"
                                 sizes="64px"
-                                loading="eager"
-                                quality={85}
-                                priority={false}
+                                loading="lazy"
+                                quality={80}
                               />
                             </div>
 
@@ -780,34 +889,4 @@ function page() {
   );
 }
 
-export default page;
-
-interface TVHistory {
-  contentId: number; // Ganti id menjadi contentId
-  title: string;
-  type: "tv";
-  backdrop_path: string;
-  poster_path?: string;
-  seasons: {
-    [season: string]: {
-      episodes: {
-        [episode: string]: {
-          progress: {
-            watched: number;
-            duration: number;
-            percentage: number;
-          };
-          last_updated: string;
-          episode_title?: string;
-        };
-      };
-    };
-  };
-  last_watched: {
-    season: number;
-    episode: number;
-    progress: number;
-    timestamp: string;
-  };
-  last_updated: string;
-}
+export default Page;

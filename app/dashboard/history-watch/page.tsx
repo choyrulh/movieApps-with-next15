@@ -2,18 +2,13 @@
 
 import {
   Clock,
-  Play,
-  Tv,
-  Film,
   History,
   Trash2,
-  AlertTriangle,
 } from "lucide-react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { motion } from "framer-motion";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatIndonesianDate, getTimeAgo } from "@/lib/function/dateFormatter";
-import { useEffect, useState, useRef, useCallback } from "react";
+import { memo, useState, useRef, useCallback } from "react";
 import {
   removeRecentlyWatched,
   clearAllRecentlyWatched,
@@ -22,15 +17,17 @@ import { toast } from "sonner";
 import { Modal } from "@/components/common/Modal";
 import { Metadata } from "@/app/Metadata";
 import { getHistoryWatchUser } from "@/Service/fetchUser";
+import { ImageWithFallback } from "@/components/common/ImageWithFallback";
 
-const MovieHistoryCard = ({
-  item,
-  onDelete,
-}: {
+interface MovieHistoryCardProps {
   item: any;
   onDelete: () => void;
-}) => {
+}
+
+const MovieHistoryCardImpl = ({ item, onDelete }: MovieHistoryCardProps) => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
   const progressColor =
     item.progressPercentage >= 90
       ? "bg-green-500"
@@ -39,29 +36,28 @@ const MovieHistoryCard = ({
       : "bg-red-500";
 
   const handleDelete = async () => {
-    // if (!confirm(`Hapus ${item.title} dari riwayat?`)) return;
+    if (isDeleting) return;
+    setIsDeleting(true);
     try {
       await removeRecentlyWatched(item._id);
       toast("Berhasil dihapus dari riwayat");
       onDelete();
     } catch (error) {
       if (error instanceof Error) {
-        //check if error is an instance of Error
         toast(error.message);
       } else {
-        toast("Terjadi kesalahan yang tidak diketahui"); //handle other cases
+        toast("Terjadi kesalahan yang tidak diketahui");
       }
     } finally {
+      setIsDeleting(false);
       setShowDeleteModal(false);
     }
   };
 
+  const watchedDate = item.watchedDate ? new Date(item.watchedDate) : null;
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="flex flex-col sm:flex-row items-start gap-4 p-4 rounded-xl bg-[#111111] hover:bg-[#111111]/80 transition-colors relative group"
-    >
+    <div className="animate-fade-in flex flex-col sm:flex-row items-start gap-4 p-4 rounded-xl bg-[#111111] hover:bg-[#111111]/80 transition-colors relative group">
       {/* Delete Button */}
       <button
         onClick={() => setShowDeleteModal(true)}
@@ -73,14 +69,22 @@ const MovieHistoryCard = ({
 
       {/* Poster */}
       <div className="relative flex-shrink-0 w-full sm:w-32 lg:w-24">
-        <img
-          src={`https://image.tmdb.org/t/p/w200${item.poster}`}
-          alt={item.title}
-          className="w-full h-48 sm:h-36 object-cover rounded-lg"
-        />
+        <div className="relative w-full h-48 sm:h-36 rounded-lg overflow-hidden bg-zinc-900">
+          <ImageWithFallback
+            src={
+              item.poster ? `https://image.tmdb.org/t/p/w200${item.poster}` : ""
+            }
+            alt={item.title || "Poster"}
+            fill
+            sizes="(max-width: 640px) 100vw, 128px"
+            className="object-cover"
+            loading="lazy"
+            fallbackText="No Poster"
+          />
+        </div>
         <div className="absolute bottom-1 left-1 bg-black/80 px-2 py-1 rounded text-xs">
-          {Math.floor(item.durationWatched / 3600).toFixed(0)}h{" "}
-          {Math.floor((item.durationWatched % 3600) / 60)}m
+          {Math.floor((item.durationWatched || 0) / 3600).toFixed(0)}h{" "}
+          {Math.floor(((item.durationWatched || 0) % 3600) / 60)}m
         </div>
         {item.type === "tv" && (
           <div className="absolute top-1 right-1 bg-black/80 px-2 py-1 rounded text-xs">
@@ -93,59 +97,64 @@ const MovieHistoryCard = ({
       <div className="flex-1 space-y-2 w-full">
         <div className="flex items-center gap-2">
           <h3 className="text-lg font-semibold truncate">{item.title}</h3>
-          <span className="text-xs text-gray-400 hidden sm:inline-block">
-            {formatIndonesianDate(new Date(item.watchedDate))}
-          </span>
+          {watchedDate && (
+            <span className="text-xs text-gray-400 hidden sm:inline-block">
+              {formatIndonesianDate(watchedDate)}
+            </span>
+          )}
         </div>
 
         {/* Progress Bar */}
         <div className="space-y-1">
-          <div className="h-2 bg-gray-700 rounded-full">
-            <motion.div
-              className={`h-full rounded-full ${progressColor} transition-all duration-300`}
-              // style={{ width: `${item.progressPercentage}%` }}
-              initial={{ width: 0 }}
-              animate={{ width: `${item.progressPercentage}%` }}
-              transition={{ duration: 0.5 }}
+          <div className="h-2 bg-gray-700 rounded-full overflow-hidden">
+            <div
+              className={`h-full rounded-full progress-bar-css ${progressColor}`}
+              style={{ width: `${item.progressPercentage || 0}%` }}
             />
           </div>
           <div className="flex justify-between text-xs">
-            <span>{item.progressPercentage}% Selesai</span>
+            <span>{Math.round(item.progressPercentage || 0)}% Selesai</span>
             <span>
-              {Math.floor(item.totalDuration / 3600).toFixed(0)}h{" "}
-              {(item.totalDuration % 60).toFixed(0)}m total
+              {Math.floor((item.totalDuration || 0) / 3600).toFixed(0)}h{" "}
+              {((item.totalDuration || 0) % 60).toFixed(0)}m total
             </span>
           </div>
         </div>
 
         {/* Genres */}
-        <div className="flex flex-wrap gap-2">
-          {item.genres?.map((genre: string) => (
-            <span
-              key={genre}
-              className="px-2 py-1 text-xs font-medium rounded-full bg-gray-700 text-gray-300"
-            >
-              {genre}
-            </span>
-          ))}
-        </div>
+        {item.genres?.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {item.genres.map((genre: string) => (
+              <span
+                key={genre}
+                className="px-2 py-1 text-xs font-medium rounded-full bg-gray-700 text-gray-300"
+              >
+                {genre}
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* Mobile Date and Time Ago */}
-        <div className="sm:hidden flex flex-col gap-1 text-sm text-gray-400">
-          <span>{formatIndonesianDate(new Date(item.watchedDate))}</span>
-          <div className="flex items-center gap-1">
-            <History className="w-4 h-4" />
-            <span>Ditonton {getTimeAgo(new Date(item.watchedDate))}</span>
+        {watchedDate && (
+          <div className="sm:hidden flex flex-col gap-1 text-sm text-gray-400">
+            <span>{formatIndonesianDate(watchedDate)}</span>
+            <div className="flex items-center gap-1">
+              <History className="w-4 h-4" />
+              <span>Ditonton {getTimeAgo(watchedDate)}</span>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Desktop Time Ago */}
-        <div className="hidden sm:flex items-center gap-1 text-sm text-gray-400">
-          <History className="w-4 h-4" />
-          <span>Ditonton {getTimeAgo(new Date(item.watchedDate))}</span>
-        </div>
+        {watchedDate && (
+          <div className="hidden sm:flex items-center gap-1 text-sm text-gray-400">
+            <History className="w-4 h-4" />
+            <span>Ditonton {getTimeAgo(watchedDate)}</span>
+          </div>
+        )}
       </div>
-      {/* Modal konfirmasi */}
+
       <Modal
         isOpen={showDeleteModal}
         onClose={() => setShowDeleteModal(false)}
@@ -153,9 +162,11 @@ const MovieHistoryCard = ({
         title="Hapus dari Riwayat"
         message={`Apakah Anda yakin ingin menghapus "${item.title}" dari riwayat tontonan?`}
       />
-    </motion.div>
+    </div>
   );
 };
+
+const MovieHistoryCard = memo(MovieHistoryCardImpl);
 
 const HistorySkeleton = () => (
   <div className="space-y-4">
@@ -169,7 +180,6 @@ export default function Page() {
   const queryClient = useQueryClient();
   const [showClearAllModal, setShowClearAllModal] = useState(false);
 
-  // --- INFINITE QUERY ---
   const {
     data,
     fetchNextPage,
@@ -185,18 +195,20 @@ export default function Page() {
     initialPageParam: 1,
   });
 
-  // --- NATIVE INTERSECTION OBSERVER LOGIC ---
   const observer = useRef<IntersectionObserver | null>(null);
   const lastElementRef = useCallback(
     (node: HTMLDivElement) => {
-      if (isFetchingNextPage) return; // Jangan observe jika sedang loading
-      if (observer.current) observer.current.disconnect(); // Putus observer lama
+      if (isFetchingNextPage) return;
+      if (observer.current) observer.current.disconnect();
 
-      observer.current = new IntersectionObserver((entries) => {
-        if (entries[0].isIntersecting && hasNextPage) {
-          fetchNextPage(); // Panggil page selanjutnya saat elemen terlihat
-        }
-      });
+      observer.current = new IntersectionObserver(
+        (entries) => {
+          if (entries[0].isIntersecting && hasNextPage) {
+            fetchNextPage();
+          }
+        },
+        { rootMargin: "200px" }
+      );
 
       if (node) observer.current.observe(node);
     },
@@ -204,6 +216,10 @@ export default function Page() {
   );
 
   const allHistory = data?.pages.flatMap((page) => page.history) || [];
+
+  const handleItemDelete = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ["history-dashboard"] });
+  }, [queryClient]);
 
   return (
     <>
@@ -235,24 +251,17 @@ export default function Page() {
         ) : allHistory.length > 0 ? (
           <div className="space-y-4">
             {allHistory.map((item: any, index: number) => {
-              // Jika ini adalah elemen terakhir, pasang ref observer
               const isLast = index === allHistory.length - 1;
               return (
-                <div key={item._id} ref={isLast ? lastElementRef : null}>
-                  {/* Gunakan komponen MovieHistoryCard Anda yang sudah ada di page.tsx */}
-                  <MovieHistoryCard
-                    item={item}
-                    onDelete={() =>
-                      queryClient.invalidateQueries({
-                        queryKey: ["history-dashboard"],
-                      })
-                    }
-                  />
+                <div
+                  key={item._id || `${item.contentId}-${item.season ?? "m"}-${item.episode ?? "0"}`}
+                  ref={isLast ? lastElementRef : null}
+                >
+                  <MovieHistoryCard item={item} onDelete={handleItemDelete} />
                 </div>
               );
             })}
 
-            {/* Loading indicator saat fetch page baru */}
             {isFetchingNextPage && (
               <div className="py-4 flex justify-center">
                 <div className="w-6 h-6 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />

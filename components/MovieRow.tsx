@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useCallback, useEffect } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import MovieCard from "./movieCard";
 import { Movie } from "@/types/movie.";
@@ -13,36 +13,49 @@ interface MovieRowProps {
 
 const MovieRow = ({ title, movies, id }: MovieRowProps) => {
   const rowRef = useRef<HTMLDivElement>(null);
+  const tickingRef = useRef(false);
   const [showLeftArrow, setShowLeftArrow] = useState(false);
   const [showRightArrow, setShowRightArrow] = useState(true);
 
-  const onScroll = () => {
-    if (rowRef.current) {
-      const { scrollLeft, scrollWidth, clientWidth } = rowRef.current;
-      setShowLeftArrow(scrollLeft > 0);
-      setShowRightArrow(scrollLeft < scrollWidth - clientWidth - 10);
-    }
-  };
+  const updateArrows = useCallback(() => {
+    const el = rowRef.current;
+    if (!el) return;
+    const { scrollLeft, scrollWidth, clientWidth } = el;
+    setShowLeftArrow(scrollLeft > 0);
+    setShowRightArrow(scrollLeft < scrollWidth - clientWidth - 10);
+  }, []);
 
-  const slide = (direction: "left" | "right") => {
-    if (rowRef.current) {
-      const { scrollLeft, clientWidth } = rowRef.current;
-      const scrollTo =
-        direction === "left"
-          ? scrollLeft - clientWidth
-          : scrollLeft + clientWidth;
-      rowRef.current.scrollTo({ left: scrollTo, behavior: "smooth" });
-    }
-  };
+  // rAF-throttled scroll handler — hindari setState tiap frame
+  const onScroll = useCallback(() => {
+    if (tickingRef.current) return;
+    tickingRef.current = true;
+    requestAnimationFrame(() => {
+      updateArrows();
+      tickingRef.current = false;
+    });
+  }, [updateArrows]);
+
+  // Recalculate saat list berubah / mount
+  useEffect(() => {
+    updateArrows();
+  }, [movies, updateArrows]);
+
+  const slide = useCallback((direction: "left" | "right") => {
+    const el = rowRef.current;
+    if (!el) return;
+    const { scrollLeft, clientWidth } = el;
+    const scrollTo =
+      direction === "left" ? scrollLeft - clientWidth : scrollLeft + clientWidth;
+    el.scrollTo({ left: scrollTo, behavior: "smooth" });
+  }, []);
 
   return (
-    <div className="relative space-y-3 my-8 group/row">
+    <div className="relative space-y-3 my-8 group/row" id={id}>
       <h2 className="px-4 md:px-12 text-xl md:text-2xl font-bold text-white">
         {title}
       </h2>
 
       <div className="relative px-4 md:px-12">
-        {/* Tombol Panah Kiri */}
         {showLeftArrow && (
           <button
             onClick={() => slide("left")}
@@ -55,7 +68,6 @@ const MovieRow = ({ title, movies, id }: MovieRowProps) => {
           </button>
         )}
 
-        {/* Container Horizontal Scroll */}
         <div
           ref={rowRef}
           onScroll={onScroll}
@@ -67,7 +79,6 @@ const MovieRow = ({ title, movies, id }: MovieRowProps) => {
           ))}
         </div>
 
-        {/* Tombol Panah Kanan */}
         {showRightArrow && (
           <button
             onClick={() => slide("right")}

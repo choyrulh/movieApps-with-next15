@@ -7,8 +7,10 @@ export const metadata: Metadata = {
   description: "Slashverse Movies is a free movie streaming website.",
 };
 
+// Revalidate the SSR home payload every 30 minutes — keeps it cheap & fresh.
+export const revalidate = 1800;
+
 export default async function Home() {
-  // Fetch data directly in Server Component
   const popularMovies = await getPopularMovie(1, {});
 
   return (
