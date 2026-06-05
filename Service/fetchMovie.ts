@@ -290,6 +290,51 @@ export const getTopRatedShow = async () => {
   return fetchApi(buildUrl("/tv/top_rated"), "default", MEDIUM_REVALIDATE);
 };
 
+export const getWatchProviders = async (
+  type: "movie" | "tv" = "movie",
+  watchRegion = "ID",
+) => {
+  const data = await fetchApi(
+    buildUrl(`/watch/providers/${type}`, { watch_region: watchRegion }),
+    "default",
+    LONG_REVALIDATE,
+  );
+
+  return {
+    ...data,
+    results: Array.isArray(data?.results)
+      ? data.results.sort((a: any, b: any) => a.display_priority - b.display_priority)
+      : [],
+  };
+};
+
+export const getDiscoverByProvider = async ({
+  type = "movie",
+  providerId,
+  watchRegion = "ID",
+  page = 1,
+  sort = "popularity.desc",
+}: {
+  type?: "movie" | "tv";
+  providerId: string | number;
+  watchRegion?: string;
+  page?: string | number;
+  sort?: string;
+}) => {
+  const endpoint = type === "movie" ? "/discover/movie" : "/discover/tv";
+  return fetchApi(
+    buildUrl(endpoint, {
+      watch_region: watchRegion,
+      with_watch_providers: providerId,
+      sort_by: sort,
+      page,
+      include_adult: "false",
+    }),
+    "default",
+    MEDIUM_REVALIDATE,
+  );
+};
+
 export const getLatestMoviesByRegion = async (region: string = "ID") => {
   const today = new Date().toISOString().split("T")[0];
   return fetchApi(

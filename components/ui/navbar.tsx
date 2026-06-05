@@ -89,6 +89,7 @@ export const Navbar = () => {
         { title: "Trending", path: "/trending" },
         { title: "Genres", path: "/genre" },
         { title: "Upcoming", path: "/upcoming" },
+        { title: "Provider", path: "/provider" },
         { title: "Filter", path: "/filter" },
       ],
     },
