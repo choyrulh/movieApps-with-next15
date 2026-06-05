@@ -6,10 +6,43 @@ import { WatchlistItem } from "@/store/useWatchListStore";
 const BASE_URL =
   process.env.BACKEND_API_URL ||
   "https://backend-movie-apps-api-one.vercel.app/api";
+const MAX_GENRES_IN_HISTORY = 5;
+const MAX_PROGRESS_SECONDS = 24 * 60 * 60;
 
 const getAuthToken = async () => {
   const cookieStore = await cookies();
   return cookieStore.get("user")?.value;
+};
+
+const clampNumber = (value: unknown, min = 0, max = MAX_PROGRESS_SECONDS) => {
+  const number = Number(value || 0);
+  if (!Number.isFinite(number)) return min;
+  return Math.min(Math.max(number, min), max);
+};
+
+const compactHistoryItem = (item: any) => {
+  const durationWatched = clampNumber(item.durationWatched);
+  const totalDuration = clampNumber(item.totalDuration);
+  const progressPercentage = clampNumber(
+    item.progressPercentage ??
+      (totalDuration ? (durationWatched / totalDuration) * 100 : 0),
+    0,
+    100,
+  );
+
+  return {
+    type: item.type,
+    contentId: Number(item.contentId),
+    title: String(item.title || "").slice(0, 160),
+    poster: item.poster || item.poster_path || "",
+    backdrop_path: item.backdrop_path || "",
+    durationWatched: Math.round(durationWatched),
+    totalDuration: Math.round(totalDuration),
+    genres: Array.isArray(item.genres)
+      ? item.genres.slice(0, MAX_GENRES_IN_HISTORY)
+      : [],
+    progressPercentage: Math.round(progressPercentage * 10) / 10,
+  };
 };
 
 export const fetchWatchlist = async () => {
@@ -81,17 +114,7 @@ export const addRecentlyWatched = async (item: any) => {
 
   const isTV = item.type === "tv";
 
-  const payload: Record<string, any> = {
-    type: item.type,
-    contentId: item.contentId,
-    title: item.title,
-    poster: item.poster,
-    backdrop_path: item.backdrop_path,
-    durationWatched: item.durationWatched,
-    totalDuration: item.totalDuration,
-    genres: item.genres,
-    progressPercentage: item.progressPercentage,
-  };
+  const payload: Record<string, any> = compactHistoryItem(item);
 
   // Hanya kirim season/episode untuk TV
   if (isTV) {

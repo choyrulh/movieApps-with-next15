@@ -12,6 +12,8 @@ import {
 } from "./actionUser";
 
 const MAX_LOCAL_HISTORY_ENTRIES = 50;
+const MAX_LOCAL_GENRES = 5;
+const MAX_PROGRESS_SECONDS = 24 * 60 * 60;
 
 export const getCookie = (name: string) => {
   if (typeof document === "undefined") return null;
@@ -55,6 +57,16 @@ export const getFavoritesUser = async () => {
 
 export const getStatsUser = async (type: "week" | "month" = "week") => {
   return await getStatsUserAPI(type);
+};
+
+const clampNumber = (value: unknown, min = 0, max = MAX_PROGRESS_SECONDS) => {
+  const number = Number(value || 0);
+  if (!Number.isFinite(number)) return min;
+  return Math.min(Math.max(number, min), max);
+};
+
+const compactGenres = (genres: unknown) => {
+  return Array.isArray(genres) ? genres.slice(0, MAX_LOCAL_GENRES) : [];
 };
 
 // get episode and season tv by user
@@ -217,11 +229,16 @@ export const addRecentlyWatched = async (historyItem: any) => {
     const isTV = historyItem.type === "tv";
     const now = new Date().toISOString();
 
-    const computedPercentage =
-      historyItem.progressPercentage ||
-      (historyItem.totalDuration
-        ? (historyItem.durationWatched / historyItem.totalDuration) * 100
-        : 0);
+    const durationWatched = Math.round(clampNumber(historyItem.durationWatched));
+    const totalDuration = Math.round(clampNumber(historyItem.totalDuration));
+    const computedPercentage = Math.round(
+      clampNumber(
+        historyItem.progressPercentage ||
+          (totalDuration ? (durationWatched / totalDuration) * 100 : 0),
+        0,
+        100,
+      ) * 10,
+    ) / 10;
 
     let updatedEntry: any;
 
@@ -242,8 +259,8 @@ export const addRecentlyWatched = async (historyItem: any) => {
               ...(existing.seasons?.[historyItem.season]?.episodes || {}),
               [historyItem.episode]: {
                 progress: {
-                  watched: historyItem.durationWatched,
-                  duration: historyItem.totalDuration,
+                  watched: durationWatched,
+                  duration: totalDuration,
                   percentage: computedPercentage,
                 },
                 last_updated: now,
@@ -264,10 +281,10 @@ export const addRecentlyWatched = async (historyItem: any) => {
         title: historyItem.title,
         poster_path: historyItem.poster,
         backdrop_path: historyItem.backdrop_path,
-        genres: historyItem.genres,
+        genres: compactGenres(historyItem.genres),
         progress: {
-          watched: historyItem.durationWatched,
-          duration: historyItem.totalDuration,
+          watched: durationWatched,
+          duration: totalDuration,
           percentage: computedPercentage,
         },
         last_update: now,

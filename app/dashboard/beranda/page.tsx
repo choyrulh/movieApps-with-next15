@@ -11,6 +11,7 @@ import {
   TrendingUp,
   PlayCircle,
   ChevronRight,
+  Shuffle,
 } from "lucide-react";
 import { useUserProfile } from "@/hook/useUserProfile";
 import { useAuth } from "@/context/AuthContext";
@@ -22,6 +23,10 @@ import useIsMobile from "@/hook/useIsMobile";
 import dynamic from "next/dynamic";
 import { Metadata } from "@/app/Metadata";
 import { Avatar, AvatarFallback, AvatarImage } from "@radix-ui/react-avatar";
+import {
+  getContinueWatchingItems,
+  getDashboardStatsFromLocal,
+} from "@/lib/personalization";
 
 const WatchStatistics = dynamic(() => import("@/Fragments/WatchStatistics"), {
   loading: () => (
@@ -37,6 +42,12 @@ const userData = {
 
 export default function page() {
   const [mounted, setMounted] = useState(false);
+  const [localContinueWatching, setLocalContinueWatching] = useState<any[]>([]);
+  const [localStats, setLocalStats] = useState({
+    totalSeconds: 0,
+    completed: 0,
+    totalHistory: 0,
+  });
   const { user: data, isLoadingUser: isLoading } = useAuth();
   const [statsType, setStatsType] = useState<"month" | "week">("week");
   const { data: watchlistData } = useUserProfile({ queryType: "watchlist" });
@@ -50,6 +61,8 @@ export default function page() {
 
   useEffect(() => {
     setMounted(true);
+    setLocalContinueWatching(getContinueWatchingItems(6));
+    setLocalStats(getDashboardStatsFromLocal());
   }, []);
 
   if (!mounted) return null;
@@ -131,9 +144,48 @@ export default function page() {
               <StatCard
                 icon={<Film className="w-5 h-5" />}
                 title="Selesai"
-                value={statsData?.data?.overall?.totalCompletedContent || 0}
+                value={
+                  statsData?.data?.overall?.totalCompletedContent ||
+                  localStats.completed ||
+                  0
+                }
                 subValue="Total ditonton"
               />
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-3">
+              <div className="rounded-2xl border border-green-500/20 bg-gradient-to-br from-green-500/15 to-zinc-900 p-5 md:col-span-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs uppercase tracking-[0.2em] text-green-300">
+                      Personal Watch Time
+                    </p>
+                    <h2 className="mt-2 text-2xl font-bold text-white">
+                      {formatDuration(localStats.totalSeconds)} tersimpan lokal
+                    </h2>
+                    <p className="mt-1 text-sm text-zinc-400">
+                      Dipakai sebagai fallback saat backend belum mengembalikan statistik personal.
+                    </p>
+                  </div>
+                  <TrendingUp className="h-10 w-10 text-green-300" />
+                </div>
+              </div>
+              <Link
+                href={
+                  watchlistData?.length
+                    ? getRandomWatchUrl(watchlistData)
+                    : "/dashboard/watchlist"
+                }
+                className="flex items-center justify-between rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 transition hover:border-green-500/40 hover:bg-zinc-900"
+              >
+                <div>
+                  <p className="text-sm text-zinc-400">Bingung nonton apa?</p>
+                  <h3 className="mt-1 font-semibold text-white">
+                    Random dari Watchlist
+                  </h3>
+                </div>
+                <Shuffle className="h-6 w-6 text-green-400" />
+              </Link>
             </div>
 
             {/* Content Sections */}
@@ -144,14 +196,38 @@ export default function page() {
                 link="/dashboard/history-watch"
               />
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {historyData?.history.slice(0, 3).map((movie: any) => (
+                {(
+                  historyData?.history?.length
+                    ? historyData.history.slice(0, 3)
+                    : localContinueWatching.slice(0, 3)
+                ).map((movie: any) => (
                   <RecentMovieCard
-                    key={movie._id}
+                    key={movie._id || `${movie.type}-${movie.contentId}`}
                     movie={movie}
                     isMobile={isMobile}
                   />
                 ))}
               </div>
+
+              {data?.data?.preferences?.favoriteGenres?.length > 0 && (
+                <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-5">
+                  <SectionHeader
+                    title="Preferensi Genre Anda"
+                    link="/dashboard/settings"
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    {data.data.preferences.favoriteGenres.map((genre: string) => (
+                      <Link
+                        key={genre}
+                        href={`/filter?genre=${encodeURIComponent(genre)}`}
+                        className="rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1.5 text-sm text-green-200 hover:bg-green-500/20"
+                      >
+                        {genre}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Watch Statistics Component */}
               <div className="pt-4">
@@ -216,6 +292,11 @@ const SectionHeader = ({ title, link }: { title: string; link: string }) => (
   </div>
 );
 
+const getRandomWatchUrl = (watchlist: any[]) => {
+  const item = watchlist[Math.floor(Math.random() * watchlist.length)];
+  return item ? `/${item.type}/${item.movieId}/watch` : "/dashboard/watchlist";
+};
+
 const StatCard = ({ icon, title, value, subValue }: any) => (
   <div className="bg-zinc-900/40 border border-zinc-800 p-5 rounded-xl backdrop-blur-sm hover:border-zinc-700 transition-all hover:-translate-y-0.5">
     <div className="flex items-start justify-between mb-4">
@@ -243,14 +324,31 @@ const RecentMovieCard = ({
   movie: any;
   isMobile: boolean;
 }) => {
+  const id = movie.movieId || movie.contentId || movie.id;
+  const season = movie.season || movie.latestEpisode?.season;
+  const episode = movie.episode || movie.latestEpisode?.episode;
+  const href =
+    movie.type === "tv"
+      ? `/tv/${id}/watch${
+          season && episode ? `?season=${season}&episode=${episode}` : ""
+        }`
+      : `/movie/${id}/watch`;
+  const backdrop = movie.backdrop_path || movie.backdrop;
+  const progress = Math.round(
+    movie.progressPercentage || movie.progress?.percentage || 0
+  );
+
   return (
-    <div className="group relative rounded-xl overflow-hidden bg-zinc-900 border border-zinc-800 shadow-sm hover:-translate-y-1 transition-all duration-200">
+    <Link
+      href={href}
+      className="group relative block rounded-xl overflow-hidden bg-zinc-900 border border-zinc-800 shadow-sm hover:-translate-y-1 transition-all duration-200"
+    >
       {/* Image Container */}
       <div className="relative aspect-video w-full overflow-hidden">
         <div className="absolute inset-0 bg-black/40 group-hover:bg-black/20 transition-all z-10" />
         <ImageWithFallback
           src={`https://image.tmdb.org/t/p/${isMobile ? "w300" : "w500"}${
-            movie.backdrop_path
+            backdrop
           }`}
           alt={movie.title ?? ""}
           fill
@@ -279,17 +377,17 @@ const RecentMovieCard = ({
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs text-zinc-500">
             <span>Progress</span>
-            <span>{movie.progressPercentage}%</span>
+            <span>{progress}%</span>
           </div>
           <div className="h-1.5 w-full bg-zinc-800 rounded-full overflow-hidden">
             <div
               className="h-full bg-green-500 rounded-full"
-              style={{ width: `${movie.progressPercentage}%` }}
+              style={{ width: `${progress}%` }}
             />
           </div>
         </div>
       </div>
-    </div>
+    </Link>
   );
 };
 

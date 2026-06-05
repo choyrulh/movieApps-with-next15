@@ -36,7 +36,7 @@ export const ProfileDropDown = ({ props, onCloseMenu }: any) => {
 
   const navigation = [
     { title: "Dashboard", path: "/dashboard" },
-    { title: "Settings", path: "/settings" },
+    { title: "Settings", path: "/dashboard/settings" },
     { title: `${isAuthenticated ? "Log out" : "Log in"}`, path: "/login" },
   ];
 

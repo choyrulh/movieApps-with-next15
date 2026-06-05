@@ -18,6 +18,9 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  NotebookPen,
+  Star,
+  RotateCcw,
 } from "lucide-react";
 import {
   getShowProgressUser,
@@ -27,6 +30,8 @@ import {
 import { Metadata } from "@/app/Metadata";
 import { throttle } from "@/lib/function/throttle";
 import Image from "next/image";
+import { useAuth } from "@/context/AuthContext";
+import { getPersonalReview, savePersonalReview } from "@/lib/personalization";
 
 const VISUAL_UPDATE_MS = 60_000;
 const SAVE_INTERVAL_MS = 60_000;
@@ -34,6 +39,7 @@ const MIN_DIFF_TO_SAVE = 2;
 
 function Page() {
   const pathname = usePathname();
+  const { user } = useAuth();
   const searchParams = useSearchParams();
   const id = pathname.split("/")[2];
 
@@ -68,6 +74,13 @@ function Page() {
   const [showContent, setShowContent] = useState<"episodes" | "cast">(
     "episodes"
   );
+  const [personalReview, setPersonalReview] = useState({
+    rating: 0,
+    note: "",
+    collection: "",
+    rewatch: false,
+    updatedAt: "",
+  });
 
   const videoProgressRef = useRef({ watched: 0, duration: 0, percentage: 0 });
   const lastSavedRef = useRef({ watched: 0, duration: 0 });
@@ -120,6 +133,14 @@ function Page() {
     if (savedServer) setSelectedServer(savedServer);
   }, []);
 
+  useEffect(() => {
+    if (!id) return;
+    setPersonalReview(getPersonalReview("tv", id));
+  }, [id]);
+
+  const preferences = user?.data?.preferences;
+  const shouldAutoplay = preferences?.autoplay ?? true;
+
   // ==========================================
   // 1. SAVE PROGRESS FUNCTION
   // ==========================================
@@ -155,13 +176,18 @@ function Page() {
   }, []);
 
   // ==========================================
-  // 2. INTERVAL SAVE (HEARTBEAT)
+  // 2. INTERVAL SAVE + VISUAL UPDATE (ONE HEARTBEAT)
   // ==========================================
   useEffect(() => {
     if (!show) return;
 
     const interval = setInterval(() => {
       const current = videoProgressRef.current;
+      setDisplayProgress((prev) =>
+        prev.watched === current.watched && prev.duration === current.duration
+          ? prev
+          : { ...current }
+      );
       const diff = Math.abs(current.watched - lastSavedRef.current.watched);
       if (diff > MIN_DIFF_TO_SAVE) {
         saveProgress();
@@ -170,21 +196,6 @@ function Page() {
 
     return () => clearInterval(interval);
   }, [show, saveProgress]);
-
-  // ==========================================
-  // 2b. VISUAL UPDATER PERIODIK
-  // ==========================================
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const current = videoProgressRef.current;
-      setDisplayProgress((prev) =>
-        prev.watched === current.watched && prev.duration === current.duration
-          ? prev
-          : { ...current }
-      );
-    }, VISUAL_UPDATE_MS);
-    return () => clearInterval(interval);
-  }, []);
 
   // ==========================================
   // 3. FETCH SPECIFIC EPISODE PROGRESS (RESUME)
@@ -413,9 +424,9 @@ function Page() {
       case "Media 1":
         return `https://vidlink.pro/tv/${id}/${season}/${episode}?startAt=${playTime}`;
       case "Media 2":
-        return `https://vidsrc.cc/v2/embed/tv/${id}/${season}/${episode}?autoPlay=false&startAt=${playTime}`;
+        return `https://vidsrc.cc/v2/embed/tv/${id}/${season}/${episode}?autoPlay=${shouldAutoplay}&startAt=${playTime}`;
       case "Media 3":
-        return `https://vidsrc.cc/v3/embed/tv/${id}/${season}/${episode}?autoPlay=false&startAt=${playTime}`;
+        return `https://vidsrc.cc/v3/embed/tv/${id}/${season}/${episode}?autoPlay=${shouldAutoplay}&startAt=${playTime}`;
       case "Media 4":
         return `https://player.videasy.net/tv/${id}/${season}/${episode}?progress=${playTime}`;
       case "Media 5":
@@ -647,6 +658,82 @@ function Page() {
                   <ChevronRight className="w-5 h-5" />
                 </button>
               </div>
+
+              {!isFullScreen && show && (
+                <div className="mt-5 rounded-2xl border border-white/10 bg-[#151515]/80 p-4">
+                  <div className="mb-4 flex items-center gap-2">
+                    <NotebookPen className="h-5 w-5 text-green-400" />
+                    <h2 className="text-lg font-semibold">Catatan Pribadi</h2>
+                  </div>
+                  <div className="grid gap-4 md:grid-cols-[1fr_1.5fr]">
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap gap-1">
+                        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((rating) => (
+                          <button
+                            key={rating}
+                            onClick={() =>
+                              setPersonalReview(
+                                savePersonalReview("tv", id, { rating })
+                              )
+                            }
+                            className={`rounded-md p-1 ${
+                              personalReview.rating >= rating
+                                ? "text-yellow-400"
+                                : "text-gray-600 hover:text-yellow-300"
+                            }`}
+                          >
+                            <Star className="h-4 w-4 fill-current" />
+                          </button>
+                        ))}
+                      </div>
+                      <input
+                        value={personalReview.collection}
+                        onChange={(event) =>
+                          setPersonalReview(
+                            savePersonalReview("tv", id, {
+                              collection: event.target.value,
+                            })
+                          )
+                        }
+                        placeholder="Collection, contoh: Series santai"
+                        className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none focus:border-green-500"
+                      />
+                      <button
+                        onClick={() =>
+                          setPersonalReview(
+                            savePersonalReview("tv", id, {
+                              rewatch: !personalReview.rewatch,
+                            })
+                          )
+                        }
+                        className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${
+                          personalReview.rewatch
+                            ? "border-green-500 bg-green-500/15 text-green-200"
+                            : "border-white/10 text-gray-300 hover:border-green-500/40"
+                        }`}
+                      >
+                        <RotateCcw className="h-4 w-4" /> Rewatch List
+                      </button>
+                    </div>
+                    <textarea
+                      value={personalReview.note}
+                      onChange={(event) =>
+                        setPersonalReview({ ...personalReview, note: event.target.value })
+                      }
+                      onBlur={() =>
+                        setPersonalReview(
+                          savePersonalReview("tv", id, {
+                            note: personalReview.note,
+                          })
+                        )
+                      }
+                      rows={5}
+                      placeholder="Tulis catatan perasaan, episode penting, atau alasan lanjut nonton..."
+                      className="w-full resize-none rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none focus:border-green-500"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Right Column - Playlist */}

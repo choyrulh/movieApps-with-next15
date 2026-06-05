@@ -4,20 +4,21 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getDetailMovie } from "@/Service/fetchMovie";
-import { Monitor, Expand, Shrink, Calendar } from "lucide-react";
+import { Monitor, Expand, Shrink, Calendar, Star, NotebookPen, RotateCcw } from "lucide-react";
 import { addRecentlyWatched, getVideoProgress } from "@/Service/fetchUser";
 import { useAuth } from "@/context/AuthContext";
 import { Metadata } from "@/app/Metadata";
 import { throttle } from "@/lib/function/throttle";
 import Image from "next/image";
 import Link from "next/link";
+import { getPersonalReview, savePersonalReview } from "@/lib/personalization";
 
 const VISUAL_UPDATE_MS = 60_000; // refresh badge progress tiap 60 detik
 const SAVE_INTERVAL_MS = 60_000; // simpan progress tiap 60 detik
 const MIN_DIFF_TO_SAVE = 2; // detik
 
 function Watch() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const pathname = usePathname();
   const id = pathname.split("/")[2];
 
@@ -26,6 +27,13 @@ function Watch() {
   const [selectedServer, setSelectedServer] = useState("Media 1");
   const [showServerDropdown, setShowServerDropdown] = useState(false);
   const [isCastExpanded, setIsCastExpanded] = useState(false);
+  const [personalReview, setPersonalReview] = useState({
+    rating: 0,
+    note: "",
+    collection: "",
+    rewatch: false,
+    updatedAt: "",
+  });
 
   // Display-only progress (throttled, untuk badge UI)
   const [displayProgress, setDisplayProgress] = useState({
@@ -63,6 +71,14 @@ function Watch() {
     const savedServer = localStorage.getItem("selectedVideoServer");
     if (savedServer) setSelectedServer(savedServer);
   }, []);
+
+  useEffect(() => {
+    if (!id) return;
+    setPersonalReview(getPersonalReview("movie", id));
+  }, [id]);
+
+  const preferences = user?.data?.preferences;
+  const shouldAutoplay = preferences?.autoplay ?? true;
 
   // ==========================================
   // 0. FETCH INITIAL PROGRESS (RESUME LOGIC)
@@ -141,13 +157,18 @@ function Watch() {
   }, []);
 
   // ==========================================
-  // 2. INTERVAL SAVE (HEARTBEAT)
+  // 2. INTERVAL SAVE + VISUAL UPDATE (ONE HEARTBEAT)
   // ==========================================
   useEffect(() => {
     if (!movie) return;
 
     const interval = setInterval(() => {
       const current = videoProgressRef.current;
+      setDisplayProgress((prev) =>
+        prev.watched === current.watched && prev.duration === current.duration
+          ? prev
+          : { ...current }
+      );
       const diff = Math.abs(current.watched - lastSavedRef.current.watched);
       if (diff > MIN_DIFF_TO_SAVE) {
         saveProgress();
@@ -156,21 +177,6 @@ function Watch() {
 
     return () => clearInterval(interval);
   }, [movie, saveProgress]);
-
-  // ==========================================
-  // 2b. VISUAL UPDATER (THROTTLED)
-  // ==========================================
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const current = videoProgressRef.current;
-      setDisplayProgress((prev) =>
-        prev.watched === current.watched && prev.duration === current.duration
-          ? prev
-          : { ...current }
-      );
-    }, VISUAL_UPDATE_MS);
-    return () => clearInterval(interval);
-  }, []);
 
   // ==========================================
   // 3. UNIFIED EVENT LISTENER (THROTTLED)
@@ -300,9 +306,9 @@ function Watch() {
       case "Media 1":
         return `https://vidlink.pro/movie/${id}?startAt=${progressPlay}`;
       case "Media 2":
-        return `https://vidsrc.cc/v2/embed/movie/${id}?autoPlay=false&startAt=${progressPlay}`;
+        return `https://vidsrc.cc/v2/embed/movie/${id}?autoPlay=${shouldAutoplay}&startAt=${progressPlay}`;
       case "Media 3":
-        return `https://vidsrc.cc/v3/embed/movie/${id}?autoPlay=false&startAt=${progressPlay}`;
+        return `https://vidsrc.cc/v3/embed/movie/${id}?autoPlay=${shouldAutoplay}&startAt=${progressPlay}`;
       case "Media 4":
         return `https://player.videasy.net/movie/${id}?progress=${progressPlay}`;
       case "Media 5":
@@ -465,6 +471,85 @@ function Watch() {
           </div>
 
           {/* Cast Section */}
+          {!isFullScreen && movie && (
+            <div className="mt-8 rounded-2xl border border-white/10 bg-[#151515]/80 p-4 sm:p-5">
+              <div className="mb-4 flex items-center gap-2">
+                <NotebookPen className="h-5 w-5 text-green-400" />
+                <h2 className="text-lg font-semibold">Catatan Pribadi</h2>
+              </div>
+              <div className="grid gap-4 md:grid-cols-[1fr_1.5fr]">
+                <div className="space-y-3">
+                  <div>
+                    <label className="mb-2 block text-xs uppercase tracking-wide text-gray-500">
+                      Rating pribadi
+                    </label>
+                    <div className="flex gap-1">
+                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((rating) => (
+                        <button
+                          key={rating}
+                          onClick={() =>
+                            setPersonalReview(
+                              savePersonalReview("movie", id, { rating })
+                            )
+                          }
+                          className={`rounded-md p-1 ${
+                            personalReview.rating >= rating
+                              ? "text-yellow-400"
+                              : "text-gray-600 hover:text-yellow-300"
+                          }`}
+                        >
+                          <Star className="h-4 w-4 fill-current" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <input
+                    value={personalReview.collection}
+                    onChange={(event) =>
+                      setPersonalReview(
+                        savePersonalReview("movie", id, {
+                          collection: event.target.value,
+                        })
+                      )
+                    }
+                    placeholder="Collection, contoh: Film hujan"
+                    className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none focus:border-green-500"
+                  />
+                  <button
+                    onClick={() =>
+                      setPersonalReview(
+                        savePersonalReview("movie", id, {
+                          rewatch: !personalReview.rewatch,
+                        })
+                      )
+                    }
+                    className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${
+                      personalReview.rewatch
+                        ? "border-green-500 bg-green-500/15 text-green-200"
+                        : "border-white/10 text-gray-300 hover:border-green-500/40"
+                    }`}
+                  >
+                    <RotateCcw className="h-4 w-4" /> Rewatch List
+                  </button>
+                </div>
+                <textarea
+                  value={personalReview.note}
+                  onChange={(event) => setPersonalReview({ ...personalReview, note: event.target.value })}
+                  onBlur={() =>
+                    setPersonalReview(
+                      savePersonalReview("movie", id, {
+                        note: personalReview.note,
+                      })
+                    )
+                  }
+                  rows={5}
+                  placeholder="Tulis review atau catatan pribadi setelah nonton..."
+                  className="w-full resize-none rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-sm outline-none focus:border-green-500"
+                />
+              </div>
+            </div>
+          )}
+
           {movie?.credits?.cast && (
             <div className={`${isFullScreen ? "px-4" : ""} mt-8`}>
               <div className="max-w-7xl mx-auto">

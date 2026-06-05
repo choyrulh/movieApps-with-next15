@@ -19,15 +19,6 @@ import {
 import { TitleText } from "@/components/TitleText";
 import { useAuth } from "@/context/AuthContext";
 import useIsMobile from "@/hook/useIsMobile";
-import { Metadata } from "next";
-
- const metadata: Metadata = {
-  title: {
-    template: "%s | Dashboard",
-    default: "Dashboard",
-  },
-  description: "Dashboard for SlashVerse",
-};
 
 export default function DashboardLayout({
   children,
@@ -76,14 +67,16 @@ export default function DashboardLayout({
       icon: History,
       current: pathname === "/dashboard/history-watch",
     },
-    { name: "Back", href: "/", icon: ArrowBigLeft },
+    { name: "Kembali", href: "/", icon: ArrowBigLeft },
   ];
+
+  const primaryNavigation = navigation.filter((item) => item.name !== "Kembali");
 
   return (
     <div className="min-h-screen text-white">
       {/* Sidebar */}
       <div
-        className={`fixed inset-y-0 left-0 ${
+        className={`fixed inset-y-0 left-0 z-40 hidden md:block ${
           isSidebarOpen ? "w-64" : "w-16"
         } bg-[#070707] transition-all duration-300 ease-in-out`}
       >
@@ -157,8 +150,8 @@ export default function DashboardLayout({
       {/* Main Content */}
       <div
         className={`${
-          isSidebarOpen ? "ml-64" : "ml-16"
-        } px-4 md:px-8 py-6 transition-all duration-300 ease-in-out`}
+          isSidebarOpen ? "md:ml-64" : "md:ml-16"
+        } px-3 pb-24 pt-4 sm:px-5 md:px-8 md:py-6 transition-all duration-300 ease-in-out`}
       >
         <motion.div
           initial={{ y: 20, opacity: 0 }}
@@ -169,6 +162,25 @@ export default function DashboardLayout({
           {children}
         </motion.div>
       </div>
+
+      <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#070707]/95 px-2 py-2 backdrop-blur md:hidden">
+        <div className="grid grid-cols-5 gap-1">
+          {primaryNavigation.map((item) => (
+            <Link
+              key={item.name}
+              href={item.href}
+              className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-[10px] transition ${
+                item.current
+                  ? "bg-green-500/90 text-white"
+                  : "text-gray-400 hover:bg-green-900/50 hover:text-white"
+              }`}
+            >
+              <item.icon className="h-5 w-5" />
+              <span className="max-w-full truncate">{item.name}</span>
+            </Link>
+          ))}
+        </div>
+      </nav>
     </div>
   );
 }

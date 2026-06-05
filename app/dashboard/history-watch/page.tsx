@@ -3,6 +3,7 @@
 import {
   Clock,
   History,
+  Play,
   Trash2,
 } from "lucide-react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,6 +19,7 @@ import { Modal } from "@/components/common/Modal";
 import { Metadata } from "@/app/Metadata";
 import { getHistoryWatchUser } from "@/Service/fetchUser";
 import { ImageWithFallback } from "@/components/common/ImageWithFallback";
+import Link from "next/link";
 
 interface MovieHistoryCardProps {
   item: any;
@@ -55,6 +57,12 @@ const MovieHistoryCardImpl = ({ item, onDelete }: MovieHistoryCardProps) => {
   };
 
   const watchedDate = item.watchedDate ? new Date(item.watchedDate) : null;
+  const watchHref =
+    item.type === "tv"
+      ? `/tv/${item.contentId}/watch?season=${item.season || 1}&episode=${
+          item.episode || 1
+        }`
+      : `/movie/${item.contentId}/watch`;
 
   return (
     <div className="animate-fade-in flex flex-col sm:flex-row items-start gap-4 p-4 rounded-xl bg-[#111111] hover:bg-[#111111]/80 transition-colors relative group">
@@ -153,6 +161,13 @@ const MovieHistoryCardImpl = ({ item, onDelete }: MovieHistoryCardProps) => {
             <span>Ditonton {getTimeAgo(watchedDate)}</span>
           </div>
         )}
+
+        <Link
+          href={watchHref}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-500 sm:w-auto"
+        >
+          <Play className="h-4 w-4" /> Lanjutkan
+        </Link>
       </div>
 
       <Modal

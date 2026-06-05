@@ -2,6 +2,9 @@
 
 const api_key = process.env.TMDB_API_KEY;
 const url = process.env.TMDB_BASE_URL || "https://api.themoviedb.org/3";
+const SHORT_REVALIDATE = 5 * 60;
+const MEDIUM_REVALIDATE = 60 * 60;
+const LONG_REVALIDATE = 24 * 60 * 60;
 
 const buildUrl = (
   endpoint: string,
@@ -24,10 +27,12 @@ const buildUrl = (
 const fetchApi = async (
   fullUrl: string,
   cacheOption: RequestCache = "default",
+  revalidate = MEDIUM_REVALIDATE,
 ) => {
   try {
     const response = await fetch(fullUrl, {
       cache: cacheOption,
+      next: cacheOption === "no-store" ? undefined : { revalidate },
     });
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
@@ -40,7 +45,7 @@ const fetchApi = async (
 
 // Search movie
 export const getSearch = async (q: string) => {
-  return fetchApi(buildUrl("/search/movie", { query: q, page: 1 }));
+  return fetchApi(buildUrl("/search/movie", { query: q, page: 1 }), "default", SHORT_REVALIDATE);
 };
 
 export const getSearchFilter = async (
@@ -48,44 +53,48 @@ export const getSearchFilter = async (
   type: string,
   page: string,
 ) => {
-  return fetchApi(buildUrl(`/search/${type}`, { query: q, page }));
+  return fetchApi(buildUrl(`/search/${type}`, { query: q, page }), "default", SHORT_REVALIDATE);
 };
 
 // Search TV Show
 export const getSearchShow = async (q: string) => {
-  return fetchApi(buildUrl("/search/tv", { query: q, page: 1 }));
+  return fetchApi(buildUrl("/search/tv", { query: q, page: 1 }), "default", SHORT_REVALIDATE);
 };
 
 // API MOVIE
 export const getNowPlaying = async () => {
-  return fetchApi(buildUrl("/movie/now_playing", { page: 1 }));
+  return fetchApi(buildUrl("/movie/now_playing", { page: 1 }), "default", MEDIUM_REVALIDATE);
 };
 
 export const getGenres = async () => {
-  return fetchApi(buildUrl("/genre/movie/list", { language: "en" }));
+  return fetchApi(buildUrl("/genre/movie/list", { language: "en" }), "default", LONG_REVALIDATE);
 };
 
 export const getPopularMovie = async (page: number, params = {}) => {
   const result = await fetchApi(
     buildUrl("/movie/popular", { page, ...params }),
+    "default",
+    MEDIUM_REVALIDATE,
   );
   return result?.results || result;
 };
 
 export const getTopRated = async () => {
-  return fetchApi(buildUrl("/movie/top_rated", { page: 1 }));
+  return fetchApi(buildUrl("/movie/top_rated", { page: 1 }), "default", MEDIUM_REVALIDATE);
 };
 
 export const getTrending = async (
   type: "movie" | "tv",
   timeWindow: "day" | "week",
 ) => {
-  return fetchApi(buildUrl(`/trending/${type}/${timeWindow}`));
+  return fetchApi(buildUrl(`/trending/${type}/${timeWindow}`), "default", timeWindow === "day" ? SHORT_REVALIDATE : MEDIUM_REVALIDATE);
 };
 
 export const getDetailMovie = async (id: number, params = {}) => {
   try {
-    const response = await fetch(buildUrl(`/movie/${id}`, params));
+    const response = await fetch(buildUrl(`/movie/${id}`, params), {
+      next: { revalidate: LONG_REVALIDATE },
+    });
     if (!response.ok) throw new Error("Failed to fetch movie details");
     return await response.json();
   } catch (error) {
@@ -95,7 +104,9 @@ export const getDetailMovie = async (id: number, params = {}) => {
 
 export const getDetailShow = async (id: number, params = {}) => {
   try {
-    const response = await fetch(buildUrl(`/tv/${id}`, params));
+    const response = await fetch(buildUrl(`/tv/${id}`, params), {
+      next: { revalidate: LONG_REVALIDATE },
+    });
     if (!response.ok) throw new Error("Failed to fetch show details");
     return await response.json();
   } catch (error) {
@@ -104,16 +115,18 @@ export const getDetailShow = async (id: number, params = {}) => {
 };
 
 export const getCastsDetailMovie = async (id: string) => {
-  return fetchApi(buildUrl(`/movie/${id}/credits`));
+  return fetchApi(buildUrl(`/movie/${id}/credits`), "default", LONG_REVALIDATE);
 };
 
 export const getCastsDetailShow = async (id: string) => {
-  return fetchApi(buildUrl(`/tv/${id}/credits`));
+  return fetchApi(buildUrl(`/tv/${id}/credits`), "default", LONG_REVALIDATE);
 };
 
 export const getTVEpisodes = async (id: string, seasonNumber: number) => {
   return fetchApi(
     buildUrl(`/tv/${id}/season/${seasonNumber}`, { language: "en-US" }),
+    "default",
+    LONG_REVALIDATE,
   );
 };
 
@@ -122,7 +135,7 @@ export const getTVImages = async (id: string) => {
 };
 
 export const getUpcoming = async () => {
-  return fetchApi(buildUrl("/movie/upcoming", { page: 1 }));
+  return fetchApi(buildUrl("/movie/upcoming", { page: 1 }), "default", MEDIUM_REVALIDATE);
 };
 
 // search by genre
@@ -137,20 +150,20 @@ export const getSearchByGenre = async (genreId: string, page: unknown) => {
 
 // get popular casts
 export const getPopularCasts = async (page: string) => {
-  return fetchApi(buildUrl("/person/popular", { page }));
+  return fetchApi(buildUrl("/person/popular", { page }), "default", MEDIUM_REVALIDATE);
 };
 
 // get detail cast
 export const getDetailCasts = async (id: string) => {
-  return fetchApi(buildUrl(`/person/${id}/credits`));
+  return fetchApi(buildUrl(`/person/${id}/credits`), "default", LONG_REVALIDATE);
 };
 
 export const getDetailPerson = async (id: string) => {
-  return fetchApi(buildUrl(`/person/${id}`));
+  return fetchApi(buildUrl(`/person/${id}`), "default", LONG_REVALIDATE);
 };
 
 export const getCreditPerson = async (id: string) => {
-  return fetchApi(buildUrl(`/person/${id}/combined_credits`));
+  return fetchApi(buildUrl(`/person/${id}/combined_credits`), "default", LONG_REVALIDATE);
 };
 
 export const getPlayerMovie = async (id: string) => {
@@ -164,15 +177,15 @@ export const getPlayerMovie = async (id: string) => {
 };
 
 export const getTrailerTV = async (id: string) => {
-  return fetchApi(buildUrl(`/tv/${id}/videos`));
+  return fetchApi(buildUrl(`/tv/${id}/videos`), "default", LONG_REVALIDATE);
 };
 
 export const getSimilarMovies = async (id: string, type: string) => {
-  return fetchApi(buildUrl(`/${type}/${id}/similar`));
+  return fetchApi(buildUrl(`/${type}/${id}/similar`), "default", LONG_REVALIDATE);
 };
 
 export const getRecommendedMovies = async (id: string, type: string) => {
-  return fetchApi(buildUrl(`/${type}/${id}/recommendations`));
+  return fetchApi(buildUrl(`/${type}/${id}/recommendations`), "default", LONG_REVALIDATE);
 };
 
 export const getUpcomingShow = async (
@@ -193,7 +206,9 @@ export const getUpcomingShow = async (
       params["primary_release_date.lte"] = dateRange.end;
     }
 
-    const response = await fetch(buildUrl(`/discover/${type}`, params));
+    const response = await fetch(buildUrl(`/discover/${type}`, params), {
+      next: { revalidate: MEDIUM_REVALIDATE },
+    });
     if (!response.ok) throw new Error("Failed to fetch upcoming shows");
     return await response.json();
   } catch (error) {
@@ -214,6 +229,8 @@ export const getFiltered = async (params: Record<string, any>) => {
       primary_release_year: year || "",
       page: page || 1,
     }),
+    "default",
+    SHORT_REVALIDATE,
   );
 };
 
@@ -221,7 +238,7 @@ export const getSeasonDetails = async (
   showId: string,
   seasonNumber: string,
 ) => {
-  return fetchApi(buildUrl(`/tv/${showId}/season/${seasonNumber}`));
+  return fetchApi(buildUrl(`/tv/${showId}/season/${seasonNumber}`), "default", LONG_REVALIDATE);
 };
 
 export const getReleaseMovieCurrentMonth = async (
@@ -258,19 +275,19 @@ export const getReleaseMovieCurrentMonth = async (
 };
 
 export const getAiringTodayShow = async () => {
-  return fetchApi(buildUrl("/tv/airing_today"));
+  return fetchApi(buildUrl("/tv/airing_today"), "default", SHORT_REVALIDATE);
 };
 
 export const getOnTheAirShow = async () => {
-  return fetchApi(buildUrl("/tv/on_the_air"));
+  return fetchApi(buildUrl("/tv/on_the_air"), "default", MEDIUM_REVALIDATE);
 };
 
 export const getPopularShow = async () => {
-  return fetchApi(buildUrl("/tv/popular"));
+  return fetchApi(buildUrl("/tv/popular"), "default", MEDIUM_REVALIDATE);
 };
 
 export const getTopRatedShow = async () => {
-  return fetchApi(buildUrl("/tv/top_rated"));
+  return fetchApi(buildUrl("/tv/top_rated"), "default", MEDIUM_REVALIDATE);
 };
 
 export const getLatestMoviesByRegion = async (region: string = "ID") => {
