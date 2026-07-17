@@ -8,7 +8,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { BookmarkPlus, Clapperboard, ChevronDown, Coffee } from "lucide-react";
 import brandLogo from "@/assets/SlashVerseLogo.webp";
 import useIsMobile from "@/hook/useIsMobile";
-import useIsPWA from "@/hook/useIsPWA";
 import { TitleText } from "./../TitleText";
 // import { logoutUser } from "@/action/Auth";
 // import { useAuth } from "@/context/AuthContext";
@@ -29,7 +28,6 @@ export const Navbar = () => {
   const [isWatchlistHovered, setIsWatchlistHovered] = useState(false); // <-- State baru
 
   const isMobile = useIsMobile();
-  const isPWA = useIsPWA();
   const timeoutRef = useRef<NodeJS.Timeout>();
 
   const pathname = usePathname();
@@ -99,9 +97,6 @@ export const Navbar = () => {
     { title: "Search", path: "/search" },
     { title: "Contact", path: "/contact" },
   ];
-
-  // Mode PWA: navbar atas disembunyikan total, digantikan BottomNav liquid glass
-  if (isPWA) return null;
 
   return (
     <>

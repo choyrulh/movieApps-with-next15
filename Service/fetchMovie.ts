@@ -39,7 +39,8 @@ const fetchApi = async (
     }
     return await response.json();
   } catch (error) {
-    return error;
+    console.error("fetchApi error:", error);
+    return null;
   }
 };
 
@@ -172,7 +173,8 @@ export const getPlayerMovie = async (id: string) => {
     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
     return await response.json();
   } catch (error) {
-    return error;
+    console.error("getPlayerMovie error:", error);
+    return null;
   }
 };
 
@@ -270,7 +272,7 @@ export const getReleaseMovieCurrentMonth = async (
     );
   } catch (error) {
     console.error("Error fetching data:", error);
-    return error;
+    return null;
   }
 };
 

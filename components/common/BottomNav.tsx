@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Search,
@@ -14,12 +14,20 @@ import {
 import useIsPWA from "@/hook/useIsPWA";
 import { useAuth } from "@/context/AuthContext";
 import { useWatchlistStore } from "@/store/useWatchListStore";
+import { throttle } from "@/lib/function/throttle";
+
+// Ambang batas (px) agar scroll kecil tidak memicu hide/show
+const SCROLL_DELTA = 6;
+// Jarak minimum dari atas sebelum nav boleh disembunyikan
+const HIDE_OFFSET = 80;
 
 const BottomNav = () => {
   const isPWA = useIsPWA();
   const pathname = usePathname();
   const { isAuthenticated } = useAuth();
   const { watchlist } = useWatchlistStore();
+  const [isVisible, setIsVisible] = useState(true);
+  const lastScrollY = useRef(0);
 
   const totalWatchlist = watchlist.length;
 
@@ -32,6 +40,38 @@ const BottomNav = () => {
     }
     return () => document.body.classList.remove("pwa-mode");
   }, [isPWA]);
+
+  // Sembunyikan saat scroll ke bawah, tampilkan lagi saat scroll ke atas
+  useEffect(() => {
+    const handleScroll = throttle(() => {
+      const currentScrollY = window.scrollY;
+      const delta = currentScrollY - lastScrollY.current;
+
+      // Abaikan pergerakan kecil (anti-jitter)
+      if (Math.abs(delta) < SCROLL_DELTA) return;
+
+      if (currentScrollY <= HIDE_OFFSET) {
+        // Dekat bagian atas halaman: selalu tampilkan
+        setIsVisible(true);
+      } else if (delta > 0) {
+        setIsVisible(false); // scroll ke bawah
+      } else {
+        setIsVisible(true); // scroll ke atas
+      }
+
+      lastScrollY.current = currentScrollY;
+    }, 100);
+
+    // Reset posisi referensi saat berpindah halaman
+    lastScrollY.current = window.scrollY;
+    setIsVisible(true);
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      handleScroll.cancel();
+      window.removeEventListener("scroll", handleScroll);
+    };
+  }, [pathname]);
 
   // Sembunyikan di rute tertentu (mengikuti logika navbar atas)
   const isHiddenRoute =
