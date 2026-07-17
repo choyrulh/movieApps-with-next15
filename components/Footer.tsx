@@ -17,6 +17,7 @@ import {
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
+import useIsPWA from "@/hook/useIsPWA";
 import Marquee from "./common/Marquee";
 import { TitleText } from "./TitleText";
 import brandLogo from "@/assets/SlashVerseLogo.webp";
@@ -24,6 +25,7 @@ import Image from "next/image";
 
 const Footer = () => {
   const pathname = usePathname();
+  const isPWA = useIsPWA();
   const [email, setEmail] = useState("");
   const platforms = [
     { name: "Netflix", icon: Popcorn, color: "text-red-500" },
@@ -40,6 +42,9 @@ const Footer = () => {
     { icon: Instagram, href: "#", name: "instagram" },
     { icon: Facebook, href: "#", name: "facebook" },
   ];
+
+  // Mode PWA: footer disembunyikan untuk nuansa aplikasi native
+  if (isPWA) return null;
 
   return (
     <footer
