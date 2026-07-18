@@ -104,8 +104,19 @@ const BottomNav = () => {
   };
 
   return (
-    <nav
+    <motion.nav
       aria-label="Bottom navigation"
+      initial={false}
+      animate={{
+        y: isVisible ? 0 : "140%",
+        opacity: isVisible ? 1 : 0,
+      }}
+      transition={{
+        type: "spring",
+        stiffness: 300,
+        damping: 30,
+        mass: 0.8,
+      }}
       className="fixed bottom-0 left-0 right-0 z-[100] flex justify-center pointer-events-none"
       style={{
         paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom))",
@@ -184,7 +195,7 @@ const BottomNav = () => {
           );
         })}
       </div>
-    </nav>
+    </motion.nav>
   );
 };
 

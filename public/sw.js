@@ -6,7 +6,7 @@
  *  - API (TMDB / backend recently-watched, etc): Network First with timeout
  */
 
-const VERSION = "v1.0.0";
+const VERSION = "v1.1.0";
 const SHELL_CACHE = `shell-${VERSION}`;
 const STATIC_CACHE = `static-${VERSION}`;
 const IMG_CACHE = `img-${VERSION}`;
@@ -19,6 +19,7 @@ const API_HOSTS = ["api.themoviedb.org"];
 
 const MAX_IMG_ENTRIES = 120;
 const NETWORK_TIMEOUT_MS = 4000;
+const NAV_TIMEOUT_MS = 8000;
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
@@ -118,14 +119,23 @@ self.addEventListener("fetch", (event) => {
     if (request.mode === "navigate") {
       event.respondWith(
         (async () => {
+          const cache = await caches.open(SHELL_CACHE);
           try {
-            const fresh = await fetch(request);
-            const cache = await caches.open(SHELL_CACHE);
-            cache.put(request, fresh.clone());
+            const fresh = await Promise.race([
+              fetch(request),
+              new Promise((_, reject) =>
+                setTimeout(() => reject(new Error("timeout")), NAV_TIMEOUT_MS)
+              ),
+            ]);
+            // PENTING: hanya cache respons sukses (2xx). Respons error seperti
+            // 500 tidak boleh masuk cache agar tidak meracuni app shell.
+            if (fresh && fresh.ok) {
+              cache.put(request, fresh.clone()).catch(() => {});
+            }
             return fresh;
           } catch {
-            const cache = await caches.open(SHELL_CACHE);
-            const cached = (await cache.match(request)) || (await cache.match("/"));
+            const cached =
+              (await cache.match(request)) || (await cache.match("/"));
             return (
               cached ||
               new Response(

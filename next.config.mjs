@@ -61,6 +61,16 @@ const nextConfig = {
           },
         ],
       },
+      {
+        // sw.js harus selalu fresh agar update service worker cepat terdeteksi
+        source: "/sw.js",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
+          },
+        ],
+      },
     ];
   },
 };
