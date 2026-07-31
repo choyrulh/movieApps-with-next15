@@ -91,6 +91,155 @@ body {
   }
 }
 
+/* ============================================================
+   LIQUID GLASS SYSTEM
+   Dark cinema glass: frosted fill, specular top edge, and a
+   cold cyan "refraction" tint so the glass reads liquid, not
+   flat gray. Defined in @layer components so Tailwind
+   utilities (rounded-*, shadow-none, bg-transparent, ...)
+   can still override per use.
+   ============================================================ */
+@layer components {
+  .liquid-glass {
+    position: relative;
+    background: linear-gradient(
+      150deg,
+      rgba(255, 255, 255, 0.1) 0%,
+      rgba(255, 255, 255, 0.04) 38%,
+      rgba(34, 211, 238, 0.07) 100%
+    );
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    backdrop-filter: blur(24px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+      0 8px 32px rgba(0, 0, 0, 0.45);
+  }
+
+  .liquid-glass-button {
+    position: relative;
+    background: linear-gradient(
+      150deg,
+      rgba(255, 255, 255, 0.1) 0%,
+      rgba(255, 255, 255, 0.03) 60%,
+      rgba(34, 211, 238, 0.05) 100%
+    );
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    transition:
+      transform 0.2s ease,
+      box-shadow 0.3s ease,
+      border-color 0.3s ease;
+  }
+
+  /* The active "drop" — flows between items with framer layoutId */
+  .liquid-glass-active {
+    background: linear-gradient(
+      135deg,
+      rgba(16, 185, 129, 0.42) 0%,
+      rgba(34, 211, 238, 0.3) 100%
+    );
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.35),
+      0 0 24px rgba(16, 185, 129, 0.35),
+      0 4px 16px rgba(0, 0, 0, 0.4);
+  }
+
+  /* Ambient light trapped inside the glass — the "liquid" feel */
+  .liquid-orb {
+    position: absolute;
+    border-radius: 9999px;
+    filter: blur(18px);
+    pointer-events: none;
+    animation: liquid-drift 9s ease-in-out infinite alternate;
+  }
+
+  .liquid-orb-a {
+    width: 110px;
+    height: 110px;
+    top: -52px;
+    left: -30px;
+    background: radial-gradient(
+      circle,
+      rgba(16, 185, 129, 0.55) 0%,
+      transparent 70%
+    );
+  }
+
+  .liquid-orb-b {
+    width: 130px;
+    height: 130px;
+    bottom: -56px;
+    right: -26px;
+    background: radial-gradient(
+      circle,
+      rgba(34, 211, 238, 0.42) 0%,
+      transparent 70%
+    );
+    animation-duration: 11s;
+    animation-direction: alternate-reverse;
+  }
+
+  @keyframes liquid-drift {
+    from {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    to {
+      transform: translate3d(16px, 12px, 0) scale(1.18);
+    }
+  }
+
+  .glass-chip {
+    background: linear-gradient(
+      150deg,
+      rgba(255, 255, 255, 0.1) 0%,
+      rgba(255, 255, 255, 0.04) 100%
+    );
+    -webkit-backdrop-filter: blur(12px) saturate(150%);
+    backdrop-filter: blur(12px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  }
+
+  .glass-input {
+    background: linear-gradient(
+      150deg,
+      rgba(255, 255, 255, 0.08) 0%,
+      rgba(255, 255, 255, 0.03) 100%
+    );
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  }
+
+  .glass-input:focus {
+    border-color: rgba(16, 185, 129, 0.55);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      0 0 0 3px rgba(16, 185, 129, 0.16);
+  }
+}
+
+/* Bottom nav spacing: applied only while the floating nav is mounted */
+body.has-bottom-nav {
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-orb {
+    animation: none;
+  }
+  .liquid-glass-active {
+    transition: none;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;

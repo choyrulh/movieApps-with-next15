@@ -85,7 +85,7 @@ const TrendingPage = () => {
                   animate={{ y: 0, opacity: 1 }}
                   transition={{ delay: index * 0.05 }}
                 >
-                  <MovieCard movie={movie} />
+                  <MovieCard movie={movie} className="w-full" />
                 </motion.div>
               ))}
             </motion.div>

@@ -107,7 +107,7 @@ export const Navbar = () => {
             : "fixed"
         } left-0 right-0 z-[100] ${
           isScrolled
-            ? "bg-[#111111]/60 backdrop-blur-sm shadow-xl"
+            ? "liquid-glass rounded-none shadow-lg shadow-black/40"
             : "bg-transparent bg-opacity-50"
         } ${
           ["/login", "/register"].includes(pathname) ||
@@ -132,7 +132,7 @@ export const Navbar = () => {
             {/* Bagian menu dan dropdown tetap sama */}
             {/* ... (Menu Utama - tetap sama) ... */}
             <div
-              className={`bg-black/95 lg:bg-inherit absolute z-20 w-full top-16 left-0 p-4 border-b lg:static lg:block lg:border-none transition-all duration-300 ease-in-out ${
+              className={`liquid-glass rounded-none shadow-lg shadow-black/40 lg:bg-transparent lg:backdrop-blur-none lg:border-0 lg:shadow-none absolute z-20 w-full top-16 left-0 p-4 lg:static lg:block transition-all duration-300 ease-in-out ${
                 isMobile ? "text-end" : "unset"
               } ${
                 menuState

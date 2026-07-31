@@ -55,7 +55,7 @@ const computeBadge = (releaseDate?: string): "Baru" | "Upcoming" | null => {
   return null;
 };
 
-const MovieCard = ({ movie }: { movie: Movie }) => {
+const MovieCard = ({ movie, className }: { movie: Movie; className?: string }) => {
   const isMobile = useIsMobile();
   const [isHovered, setIsHovered] = useState(false);
   const router = useRouter();
@@ -81,7 +81,7 @@ const MovieCard = ({ movie }: { movie: Movie }) => {
     <div
       className={`relative w-[150px] sm:w-[180px] md:w-[230px] aspect-[2/3] flex-shrink-0 transition-transform duration-200 ${
         !isMobile && isHovered ? "scale-105 z-50" : ""
-      }`}
+      } ${className || ""}`}
       onMouseEnter={!isMobile ? () => setIsHovered(true) : undefined}
       onMouseLeave={!isMobile ? () => setIsHovered(false) : undefined}
     >

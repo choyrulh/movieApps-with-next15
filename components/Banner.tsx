@@ -219,14 +219,14 @@ function Banner({ type }: { type: "movie" | "tv" }) {
 
   return (
     <div
-      className="relative h-[100vh] overflow-hidden"
+      className="relative h-screen supports-[height:100svh]:h-[100svh] overflow-hidden"
       onMouseEnter={() => setPauseAutoSlide(true)}
       onMouseLeave={() => setPauseAutoSlide(false)}
     >
       {/* Progress Bar — CSS, no framer-motion */}
       <div className="absolute top-0 left-0 right-0 h-1 z-50 bg-black/50">
         <div
-          className="h-full bg-red-500 transition-[width] duration-200 ease-linear"
+          className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] transition-[width] duration-200 ease-linear"
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -266,7 +266,7 @@ function Banner({ type }: { type: "movie" | "tv" }) {
       </div>
 
       {/* Content */}
-      <div className="relative h-[80vh] flex flex-col justify-end p-6 md:p-8 lg:p-12">
+      <div className="relative h-[80vh] flex flex-col justify-end p-6 pb-52 md:pb-12 md:p-8 lg:p-12">
         <div
           key={`content-${activeIndex}`}
           className="max-w-2xl space-y-4 text-white banner-content-in"
@@ -279,7 +279,7 @@ function Banner({ type }: { type: "movie" | "tv" }) {
             <span className="bg-gradient-to-r from-green-600 to-green-400 px-3 py-1 rounded-full text-xs font-bold text-white shadow-lg shadow-green-500/20">
               Trending #{activeIndex + 1}
             </span>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 font-mono text-emerald-300">
               <Star className="w-4 h-4 text-yellow-400 fill-current" />
               <span>{currentMovie.vote_average?.toFixed(1)}</span>
             </div>
@@ -300,7 +300,7 @@ function Banner({ type }: { type: "movie" | "tv" }) {
               {movieGenres.slice(0, 3).map((genre: any) => (
                 <span
                   key={genre}
-                  className="px-3 py-1 text-xs rounded-full bg-white/10 backdrop-blur-md text-white"
+                  className="glass-chip px-3 py-1 text-xs rounded-full text-white"
                 >
                   {genre}
                 </span>
@@ -325,7 +325,7 @@ function Banner({ type }: { type: "movie" | "tv" }) {
             <Link href={`/${type}/${currentMovie.id}`}>
               <button
                 type="button"
-                className="flex items-center gap-2 px-6 py-2 bg-[#333333]/95 text-white rounded-lg font-semibold hover:bg-[#333333]/70 hover:scale-105 active:scale-95 transition-transform cursor-pointer"
+                className="liquid-glass-button flex items-center gap-2 px-6 py-2 rounded-lg text-white font-semibold hover:scale-105 active:scale-95 transition-transform cursor-pointer"
               >
                 <Info className="w-5 h-5" />
                 More Info
@@ -339,14 +339,14 @@ function Banner({ type }: { type: "movie" | "tv" }) {
       <div className="lg:h-[38rem] md:h-[32rem] sm:h-[28rem] h-[26rem] absolute inset-0 flex items-center justify-between p-4">
         <button
           onClick={handlePrev}
-          className="p-2 rounded-full bg-[#333333]/95 hover:bg-[#333333]/70 hover:scale-110 transition-transform"
+          className="liquid-glass-button p-2 rounded-full hover:scale-110 transition-transform"
           aria-label="Previous"
         >
           <ChevronLeft className="w-6 h-6 text-white" />
         </button>
         <button
           onClick={handleNext}
-          className="p-2 rounded-full bg-[#333333]/95 hover:bg-[#333333]/70 hover:scale-110 transition-transform"
+          className="liquid-glass-button p-2 rounded-full hover:scale-110 transition-transform"
           aria-label="Next"
         >
           <ChevronRight className="w-6 h-6 text-white" />
@@ -355,15 +355,13 @@ function Banner({ type }: { type: "movie" | "tv" }) {
 
       {/* Slide Indicators */}
       <div
-        className={`absolute bottom-8 ${
-          isMobile ? "right-[12rem]" : "right-[18rem]"
-        } h-32 z-50`}
+        className="absolute bottom-5 inset-x-0 h-32 z-50"
         onTouchStart={handleTouchStart}
         onTouchMove={(e) => setTouchEndX(e.touches[0].clientX)}
         onTouchEnd={handleTouchEnd}
       >
         <div className="relative max-w-4xl mx-auto">
-          <div className="absolute left-1/2 -translate-x-1/2 w-24 h-32 bg-black/20 backdrop-blur-sm rounded-lg z-10" />
+          <div className="liquid-glass absolute left-1/2 -translate-x-1/2 w-28 h-28 rounded-xl z-10 shadow-xl shadow-black/50" />
           <div
             style={{ touchAction: "pan-y" }}
             className="flex items-center justify-center gap-4 h-32"

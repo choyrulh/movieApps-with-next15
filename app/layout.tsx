@@ -8,6 +8,7 @@ import { AuthProvider } from "@/context/AuthContext";
 import { Toaster } from "@/components/ui/sonner";
 import { SupportModal } from "@/components/SupportModal";
 import RegisterServiceWorker from "@/components/common/RegisterServiceWorker";
+import BottomNav from "@/components/common/BottomNav";
 
 // import PageTransition from "@/components/PageTransition";
 
@@ -92,6 +93,7 @@ export default function RootLayout({
             <Toaster />
             <SupportModal />
             <RegisterServiceWorker />
+            <BottomNav />
 
             {/*</PageTransition>*/}
             <Footer />

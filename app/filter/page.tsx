@@ -196,7 +196,7 @@ const paginationRange = useMemo(() => {
           <>
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
               {data?.results?.map((movie: Movie) => (
-                <MovieCard key={movie.id} movie={movie} />
+                <MovieCard key={movie.id} movie={movie} className="w-full" />
               ))}
             </div>
 

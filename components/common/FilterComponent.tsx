@@ -63,7 +63,7 @@ export const FilterSection = ({
     <div className={cn("relative min-w-[140px]", className)} ref={dropdownRef}>
       {/* Label kecil di atas filter (opsional, untuk memperjelas konteks saat aktif) */}
       {isActive && (
-        <span className="absolute -top-2 left-3 z-10 bg-[#1a1a1a] px-1 text-[10px] text-rose-500 font-bold uppercase tracking-wider">
+        <span className="absolute -top-2.5 left-3 z-10 glass-chip px-1.5 py-0.5 text-[10px] text-rose-500 font-bold uppercase tracking-wider rounded-md">
           {title}
         </span>
       )}
@@ -75,7 +75,7 @@ export const FilterSection = ({
           "focus:outline-none focus:ring-2 focus:ring-rose-500/20",
           isActive
             ? "bg-rose-500/10 border-rose-500/50 text-rose-400 shadow-[0_0_15px_-5px_rgba(244,63,94,0.3)]" // Style saat Aktif
-            : "bg-[#222222]/60 hover:bg-[#2a2a2a] border-white/5 text-gray-400 hover:text-gray-200 hover:border-white/10" // Style Default
+            : "glass-chip hover:border-white/25 hover:brightness-125 text-gray-400 hover:text-gray-200" // Style Default
         )}
       >
         <div className="flex items-center gap-2 truncate pr-2">
@@ -110,7 +110,7 @@ export const FilterSection = ({
       <div
         className={cn(
           "absolute z-50 w-full min-w-[180px] mt-2 origin-top-left",
-          "bg-[#1a1a1a]/95 backdrop-blur-xl border border-white/10 rounded-xl shadow-2xl overflow-hidden",
+          "liquid-glass rounded-xl shadow-2xl shadow-black/60 overflow-hidden",
           "transition-all duration-200 ease-out",
           isOpen
             ? "transform scale-100 opacity-100 translate-y-0"

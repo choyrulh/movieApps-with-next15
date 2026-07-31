@@ -163,22 +163,38 @@ export default function DashboardLayout({
         </motion.div>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#070707]/95 px-2 py-2 backdrop-blur md:hidden">
-        <div className="grid grid-cols-5 gap-1">
-          {primaryNavigation.map((item) => (
-            <Link
-              key={item.name}
-              href={item.href}
-              className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-[10px] transition ${
-                item.current
-                  ? "bg-green-500/90 text-white"
-                  : "text-gray-400 hover:bg-green-900/50 hover:text-white"
-              }`}
-            >
-              <item.icon className="h-5 w-5" />
-              <span className="max-w-full truncate">{item.name}</span>
-            </Link>
-          ))}
+      <nav
+        className="fixed inset-x-0 bottom-0 z-50 flex justify-center px-4 pointer-events-none md:hidden"
+        style={{
+          paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom))",
+        }}
+      >
+        <div className="liquid-glass pointer-events-auto relative rounded-full px-3 py-2 shadow-2xl shadow-black/60">
+          {/* Cahaya ambient di dalam kaca */}
+          <div
+            className="absolute inset-0 rounded-full overflow-hidden"
+            aria-hidden="true"
+          >
+            <span className="liquid-orb liquid-orb-a" />
+            <span className="liquid-orb liquid-orb-b" />
+          </div>
+
+          <div className="relative z-10 grid grid-cols-5 gap-1">
+            {primaryNavigation.map((item) => (
+              <Link
+                key={item.name}
+                href={item.href}
+                className={`relative flex flex-col items-center gap-1 rounded-full px-1 py-2 text-[10px] transition-colors duration-300 ${
+                  item.current
+                    ? "liquid-glass-active text-white"
+                    : "text-gray-400 hover:text-white"
+                }`}
+              >
+                <item.icon className="h-5 w-5" />
+                <span className="max-w-full truncate">{item.name}</span>
+              </Link>
+            ))}
+          </div>
         </div>
       </nav>
     </div>

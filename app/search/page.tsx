@@ -259,10 +259,10 @@ const SearchResultsPage = () => {
       />
       <div className="min-h-screen">
         {/* Search Header */}
-        <div className="sticky top-0 z-50 bg-black/90 shadow-xl animate-fade-in">
+        <div className="sticky top-0 z-50 liquid-glass rounded-none shadow-lg shadow-black/40 animate-fade-in">
           <div className="container mx-auto px-4 py-6">
             <div ref={searchRef} className="relative max-w-2xl mx-auto">
-              <div className="absolute left-3 top-1/2 -translate-y-1/2 z-10">
+              <div className="absolute left-4 top-1/2 -translate-y-1/2 z-10">
                 {searchQuery ? (
                   <X
                     onClick={handleClear}
@@ -284,7 +284,7 @@ const SearchResultsPage = () => {
                   setShowAutocomplete(true)
                 }
                 placeholder={`Search ${selectedType}... (tekan / untuk fokus)`}
-                className="w-full pl-10 pr-12 py-3 rounded-lg bg-[#222222]/50 text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-green-400 focus:border-transparent transition-all duration-200"
+                className="w-full pl-11 pr-12 py-3.5 rounded-full glass-input text-white placeholder-gray-400 focus:outline-none transition-all duration-200"
                 autoFocus
                 autoComplete="off"
                 aria-label="Search"
@@ -299,7 +299,7 @@ const SearchResultsPage = () => {
 
               {/* Autocomplete Dropdown — CSS only, no framer-motion */}
               {showAutocomplete && searchQuery.length > MIN_QUERY_LENGTH && (
-                <div className="absolute w-full mt-2 bg-[#1a1a1a]/95 backdrop-blur-xl border border-slate-700 rounded-lg overflow-hidden shadow-2xl animate-fade-in">
+                <div className="absolute w-full mt-2 liquid-glass rounded-2xl shadow-2xl shadow-black/60 overflow-hidden animate-fade-in">
                   {isAutocompleteLoading ? (
                     <div className="p-4 flex items-center justify-center gap-2 text-slate-400">
                       <Loader2 className="h-4 w-4 animate-spin" />
@@ -415,7 +415,7 @@ const SearchResultsPage = () => {
 
         {/* Filter Buttons */}
         <div className="container mx-auto px-4 py-4">
-          <div className="grid grid-cols-4 gap-2 p-1 bg-[#111111]/50 rounded-lg">
+          <div className="grid grid-cols-4 gap-1 p-1 liquid-glass rounded-full">
             {contentTypes.map((type) => {
               const Icon = type.icon;
               const isSelected = selectedType === type.value;
@@ -428,15 +428,15 @@ const SearchResultsPage = () => {
                     setShowAutocomplete(false);
                     inputRef.current?.focus();
                   }}
-                  className={`flex flex-col items-center justify-center p-3 rounded-lg transition-all duration-200 gap-2 ${
+                  className={`flex flex-col items-center justify-center p-2.5 rounded-full transition-all duration-200 gap-1.5 ${
                     isSelected
-                      ? "bg-green-500/20 text-green-400 shadow-lg"
-                      : "hover:bg-green-600/50 text-gray-400 hover:text-green-200"
+                      ? "liquid-glass-active text-green-300"
+                      : "text-gray-400 hover:text-green-200"
                   }`}
                   aria-pressed={isSelected}
                 >
                   <Icon className="h-5 w-5" />
-                  <span className="text-xs font-medium">{type.label}</span>
+                  <span className="text-[11px] font-medium">{type.label}</span>
                 </button>
               );
             })}
@@ -486,7 +486,7 @@ const SearchResultsPage = () => {
                   selectedType === "person" ? (
                     <CastsCard numberOrder={false} member={movie} />
                   ) : (
-                    <MovieCard movie={movie} />
+                    <MovieCard movie={movie} className="w-full" />
                   )}
                 </div>
               ))}
