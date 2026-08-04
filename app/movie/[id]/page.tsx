@@ -178,7 +178,7 @@ function DetailMovie({ params }: { params: Promise<{ id: string }> }) {
           <div className="relative h-[100vh] pb-8">
             {movie.backdrop_path && (
               <ImageWithFallback
-                src={`https://image.tmdb.org/t/p/original${
+                src={`https://image.tmdb.org/t/p/w1920${
                   isMobile ? movie.poster_path : movie.backdrop_path
                 }`}
                 alt={movie.title ?? movie.name ?? ""}
@@ -201,7 +201,7 @@ function DetailMovie({ params }: { params: Promise<{ id: string }> }) {
                       src={`https://image.tmdb.org/t/p/w500${movie.poster_path}`}
                       alt={movie.title ?? movie.name ?? ""}
                       fill
-                      priority
+                      loading="eager"
                       className="object-cover"
                       fallbackText="No Poster"
                     />
@@ -486,7 +486,7 @@ function DetailMovie({ params }: { params: Promise<{ id: string }> }) {
                               <div className="absolute inset-0 rounded-2xl overflow-hidden shadow-xl">
                                 {member.profile_path ? (
                                   <ImageWithFallback
-                                    src={`https://image.tmdb.org/t/p/w500${member.profile_path}`}
+                                    src={`https://image.tmdb.org/t/p/w185${member.profile_path}`}
                                     alt={member.name}
                                     fill
                                     className="object-cover transition-transform duration-500 group-hover:scale-105"

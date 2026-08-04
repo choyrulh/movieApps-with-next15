@@ -227,7 +227,7 @@ function DetailShow({ params }: { params: Promise<{ id: string }> }) {
           <div className="relative h-[100vh]">
             {show.backdrop_path && (
               <ImageWithFallback
-                src={`https://image.tmdb.org/t/p/original${
+                src={`https://image.tmdb.org/t/p/w1920${
                   isMobile ? show.poster_path : show.backdrop_path
                 }`}
                 alt={show.title ?? show.name ?? ""}
@@ -250,7 +250,7 @@ function DetailShow({ params }: { params: Promise<{ id: string }> }) {
                       src={`https://image.tmdb.org/t/p/w500${show.poster_path}`}
                       alt={show.title ?? show.name ?? ""}
                       fill
-                      priority
+                      loading="eager"
                       className="object-cover"
                       fallbackText="No Poster"
                     />
@@ -668,7 +668,7 @@ function DetailShow({ params }: { params: Promise<{ id: string }> }) {
                               <div className="absolute inset-0 rounded-2xl overflow-hidden shadow-xl">
                                 {member.profile_path ? (
                                   <ImageWithFallback
-                                    src={`https://image.tmdb.org/t/p/w500${member.profile_path}`}
+                                    src={`https://image.tmdb.org/t/p/w185${member.profile_path}`}
                                     alt={member.name}
                                     fill
                                     className="object-cover transition-transform duration-500 group-hover:scale-105"

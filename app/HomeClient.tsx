@@ -68,9 +68,13 @@ const GenreSection = ({ genreName }: { genreName: string }) => {
 
 interface HomeClientProps {
   initialPopularMovies: any;
+  initialTrending?: any;
 }
 
-export default function HomeClient({ initialPopularMovies }: HomeClientProps) {
+export default function HomeClient({
+  initialPopularMovies,
+  initialTrending,
+}: HomeClientProps) {
   const { user: userProfile, isLoadingUser } = useAuth();
   const [userRegion, setUserRegion] = useState("ID");
 
@@ -137,7 +141,7 @@ export default function HomeClient({ initialPopularMovies }: HomeClientProps) {
 
   return (
     <main className="relative min-h-screen pb-20 overflow-x-hidden">
-      <Banner type="movie" />
+      <Banner type="movie" initialTrending={initialTrending} />
 
       <div className="-mt-10 relative z-20 md:-mt-0">
         <div className="container mx-auto py-4 max-w-[95.625vw]">

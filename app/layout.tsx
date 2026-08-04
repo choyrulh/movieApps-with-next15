@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import localFont from "next/font/local";
 import "./globals.css";
 import { Navbar } from "@/components/ui/navbar";
 import ReactQueryProvider from "@/lib/ReactQueryProvider";
@@ -11,21 +10,6 @@ import RegisterServiceWorker from "@/components/common/RegisterServiceWorker";
 import BottomNav from "@/components/common/BottomNav";
 
 // import PageTransition from "@/components/PageTransition";
-
-const geistSans = localFont({
-  src: "./fonts/GeistVF.woff",
-  variable: "--font-geist-sans",
-  weight: "100 900",
-  display: "swap",
-  preload: true,
-});
-const geistMono = localFont({
-  src: "./fonts/GeistMonoVF.woff",
-  variable: "--font-geist-mono",
-  weight: "100 900",
-  display: "swap",
-  preload: false,
-});
 
 export const metadata: Metadata = {
   title: {
@@ -61,14 +45,20 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        {/* Preload font utama (LCP text) — next/font gagal emit preload di Next 15.1.9 */}
+        <link
+          rel="preload"
+          href="/fonts/GeistVF.woff"
+          as="font"
+          type="font/woff"
+          crossOrigin="anonymous"
+        />
         {/* Preconnect ke origin paling sering dihit (image CDN TMDB & video providers) */}
         <link
           rel="preconnect"
           href="https://image.tmdb.org"
           crossOrigin="anonymous"
         />
-        <link rel="dns-prefetch" href="https://image.tmdb.org" />
-        <link rel="dns-prefetch" href="https://api.themoviedb.org" />
         <link rel="dns-prefetch" href="https://vidlink.pro" />
         <link rel="dns-prefetch" href="https://vidsrc.cc" />
         <link rel="dns-prefetch" href="https://player.videasy.net" />
@@ -83,7 +73,7 @@ export default function RootLayout({
         />
       </head>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-black text-green-100 tracking-tight`}
+        className={`antialiased bg-black text-green-100 tracking-tight`}
       >
         <ReactQueryProvider>
           <AuthProvider>

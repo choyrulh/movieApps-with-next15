@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import ReactPlayer from "react-player";
 import { TvMinimalPlay } from "lucide-react";
 
 interface TrailerModalProps {
@@ -43,11 +42,12 @@ const TrailerModal = ({ videoKey }: TrailerModalProps) => {
                 ✕
               </button>
               <div className="aspect-video">
-                <ReactPlayer
-                  url={`https://www.youtube.com/watch?v=${videoKey}`}
-                  width="100%"
-                  height="100%"
-                  controls
+                <iframe
+                  src={`https://www.youtube.com/embed/${videoKey}?autoplay=1`}
+                  className="w-full h-full"
+                  title="YouTube Trailer"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  allowFullScreen
                 />
               </div>
             </motion.div>

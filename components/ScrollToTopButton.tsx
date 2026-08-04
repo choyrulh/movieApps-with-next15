@@ -7,17 +7,26 @@ export const ScrollToTopButton = () => {
   const [showScrollButton, setShowScrollButton] = useState(false);
 
   useEffect(() => {
+    // rAF-throttled + passive: tidak block main thread saat scroll
+    let ticking = false;
     const checkScroll = () => {
-      if (!showScrollButton && window.scrollY > 500) {
-        setShowScrollButton(true);
-      } else if (showScrollButton && window.scrollY <= 300) {
-        setShowScrollButton(false);
-      }
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        setShowScrollButton((prev) => {
+          const y = window.scrollY;
+          if (!prev && y > 500) return true;
+          if (prev && y <= 300) return false;
+          return prev;
+        });
+        ticking = false;
+      });
     };
 
-    window.addEventListener('scroll', checkScroll);
-    return () => window.removeEventListener('scroll', checkScroll);
-  }, [showScrollButton]);
+    window.addEventListener("scroll", checkScroll, { passive: true });
+    checkScroll();
+    return () => window.removeEventListener("scroll", checkScroll);
+  }, []);
 
   const scrollToTop = () => {
     window.scrollTo({

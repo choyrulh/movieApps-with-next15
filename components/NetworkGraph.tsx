@@ -105,7 +105,7 @@ export const NetworkGraph = ({ people }: { people: Person[] }) => {
               <ImageWithFallback
                 src={
                   actorDetails[selectedActor]?.profile_path
-                    ? `https://image.tmdb.org/t/p/w500${actorDetails[selectedActor]?.profile_path}`
+                    ? `https://image.tmdb.org/t/p/w300${actorDetails[selectedActor]?.profile_path}`
                     : ""
                 }
                 alt={actorDetails[selectedActor]?.name}

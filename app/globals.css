@@ -2,6 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Geist variable font (manual @font-face — next/font tidak emit preload di Next 15.1.9).
+   Fallback metrics disalin dari output next/font agar CLS (FOUT shift) tetap minim. */
+@font-face {
+  font-family: "Geist";
+  src: url("/fonts/GeistVF.woff") format("woff");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial");
+  ascent-override: 85.83%;
+  descent-override: 20.52%;
+  line-gap-override: 9.33%;
+  size-adjust: 107.19%;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/GeistMonoVF.woff") format("woff");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono Fallback";
+  src: local("Arial");
+  ascent-override: 69.97%;
+  descent-override: 16.73%;
+  line-gap-override: 7.61%;
+  size-adjust: 131.49%;
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -14,7 +50,7 @@
 }
 
 body {
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: "Geist", "Geist Fallback", Arial, Helvetica, sans-serif;
   scroll-behavior: smooth;
   background: #000000;
 }
@@ -485,6 +521,19 @@ body.has-bottom-nav {
 @keyframes bannerContent {
   from { opacity: 0; transform: translateY(16px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+/* Banner slide progress — scaleX animation, zero JS re-render */
+.banner-progress {
+  transform-origin: left;
+  animation-name: bannerProgress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes bannerProgress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 .progress-bar-css {

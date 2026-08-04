@@ -17,7 +17,7 @@ const CastsCard = ({
           <ImageWithFallback
             src={
               member.profile_path
-                ? `https://image.tmdb.org/t/p/w500${member.profile_path}`
+                ? `https://image.tmdb.org/t/p/w185${member.profile_path}`
                 : ""
             }
             alt={member.name}

@@ -90,10 +90,15 @@ const BannerSkeleton = () => {
 
 export { BannerSkeleton };
 
-function Banner({ type }: { type: "movie" | "tv" }) {
+function Banner({
+  type,
+  initialTrending,
+}: {
+  type: "movie" | "tv";
+  initialTrending?: any;
+}) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [pauseAutoSlide, setPauseAutoSlide] = useState(false);
-  const [progress, setProgress] = useState(0);
   const [touchStartX, setTouchStartX] = useState(0);
   const [touchEndX, setTouchEndX] = useState(0);
   const isMobile = useIsMobile();
@@ -101,6 +106,7 @@ function Banner({ type }: { type: "movie" | "tv" }) {
   const { data, isLoading, isError } = useQuery({
     queryKey: ["trendingMovies", type],
     queryFn: () => getTrending(type, "week"),
+    initialData: initialTrending,
     staleTime: 5 * 60 * 1000,
     retry: 2,
   });
@@ -111,31 +117,18 @@ function Banner({ type }: { type: "movie" | "tv" }) {
     const totalMovies = data.results.length;
     const interval = setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % totalMovies);
-      setProgress(0);
     }, SLIDE_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [isLoading, isError, pauseAutoSlide, data?.results]);
 
-  // Progress bar — update tiap 200ms (5 fps cukup untuk progress visual)
-  useEffect(() => {
-    if (pauseAutoSlide) return;
-    const step = (200 / SLIDE_INTERVAL_MS) * 100;
-    const timer = setInterval(() => {
-      setProgress((prev) => (prev >= 100 ? 0 : prev + step));
-    }, 200);
-    return () => clearInterval(timer);
-  }, [pauseAutoSlide]);
-
   const handlePrev = useCallback(() => {
     if (!data?.results?.length) return;
     setActiveIndex((prev) => (prev === 0 ? data.results.length - 1 : prev - 1));
-    setProgress(0);
   }, [data?.results?.length]);
 
   const handleNext = useCallback(() => {
     if (!data?.results?.length) return;
     setActiveIndex((prev) => (prev === data.results.length - 1 ? 0 : prev + 1));
-    setProgress(0);
   }, [data?.results?.length]);
 
   // Preload next-active backdrop saat idle untuk transisi instant
@@ -146,7 +139,7 @@ function Banner({ type }: { type: "movie" | "tv" }) {
     if (!path) return;
 
     const url = `https://image.tmdb.org/t/p/${
-      isMobile ? "w780" : "original"
+      isMobile ? "w780" : "w1920"
     }${path}`;
 
     const idle = (cb: () => void) => {
@@ -200,7 +193,6 @@ function Banner({ type }: { type: "movie" | "tv" }) {
 
   const handleSlideClick = (index: number) => {
     setActiveIndex(index);
-    setProgress(0);
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -223,11 +215,15 @@ function Banner({ type }: { type: "movie" | "tv" }) {
       onMouseEnter={() => setPauseAutoSlide(true)}
       onMouseLeave={() => setPauseAutoSlide(false)}
     >
-      {/* Progress Bar — CSS, no framer-motion */}
+      {/* Progress Bar — CSS animation (no per-frame React state) */}
       <div className="absolute top-0 left-0 right-0 h-1 z-50 bg-black/50">
         <div
-          className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] transition-[width] duration-200 ease-linear"
-          style={{ width: `${progress}%` }}
+          key={activeIndex}
+          className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 shadow-[0_0_8px_rgba(52,211,153,0.8)] banner-progress"
+          style={{
+            animationDuration: `${SLIDE_INTERVAL_MS}ms`,
+            animationPlayState: pauseAutoSlide ? "paused" : "running",
+          }}
         />
       </div>
 
@@ -237,7 +233,7 @@ function Banner({ type }: { type: "movie" | "tv" }) {
           src={
             (isMobile ? currentMovie.poster_path : currentMovie.backdrop_path)
               ? `https://image.tmdb.org/t/p/${
-                  isMobile ? "w780" : "original"
+                  isMobile ? "w780" : "w1920"
                 }${
                   isMobile
                     ? currentMovie.poster_path
