@@ -513,14 +513,28 @@ body.has-bottom-nav {
   animation: bannerContent 0.5s cubic-bezier(0.33, 1, 0.68, 1) both;
 }
 
+/* Ken Burns — ambient slow zoom pada backdrop aktif.
+   Transform-only → berjalan di GPU compositor (tanpa layout/paint,
+   tanpa re-render React). Animasi fade slide tetap terpisah di parent. */
+.banner-zoom {
+  transform-origin: center center;
+  will-change: transform;
+  animation: bannerZoom 14s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+}
+
 @keyframes bannerFade {
-  from { opacity: 0; transform: scale(1.04); }
-  to { opacity: 1; transform: scale(1); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes bannerContent {
   from { opacity: 0; transform: translateY(16px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes bannerZoom {
+  from { transform: scale3d(1, 1, 1); }
+  to { transform: scale3d(1.1, 1.1, 1); }
 }
 
 /* Banner slide progress — scaleX animation, zero JS re-render */
@@ -538,4 +552,17 @@ body.has-bottom-nav {
 
 .progress-bar-css {
   transition: width 0.5s ease-out;
+}
+
+/* Matikan motion banner untuk pengguna prefers-reduced-motion.
+   Diletakkan setelah definisi banner agar menang cascade. */
+@media (prefers-reduced-motion: reduce) {
+  .banner-zoom {
+    animation: none;
+    will-change: auto;
+  }
+  .banner-fade-in,
+  .banner-content-in {
+    animation: none;
+  }
 }

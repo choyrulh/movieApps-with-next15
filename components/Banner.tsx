@@ -255,7 +255,7 @@ function Banner({
           fill
           priority={activeIndex === 0}
           sizes="100vw"
-          className="object-cover"
+          className="object-cover banner-zoom"
           fallbackText="Banner not available"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-transparent" />
@@ -363,10 +363,19 @@ function Banner({
             className="flex items-center justify-center gap-4 h-32"
           >
             {data.results.map((movie: Movie, index: number) => {
-              const position = index - activeIndex;
-              const isActive = index === activeIndex;
-              const isAfter = index > activeIndex;
-              const isBefore = index < activeIndex;
+              // Posisi melingkar (wrap-around): saat active di ujung awal,
+              // sisi kiri diisi index terakhir; saat active di ujung akhir,
+              // sisi kanan diisi index awal.
+              let position = index - activeIndex;
+              if (position > data.results.length / 2) {
+                position -= data.results.length;
+              } else if (position < -data.results.length / 2) {
+                position += data.results.length;
+              }
+
+              const isActive = position === 0;
+              const isAfter = position > 0;
+              const isBefore = position < 0;
               const visible = Math.abs(position) <= 3;
               if (!visible) return null;
 
